@@ -9835,7 +9835,8 @@ def plot_ltuer_ts_fit_scatter(
 
 
 def _render_ts_fit_density_row(
-    ax_sse, ax_rho, results, model_names, colors, metric_label='LTUER', lag_months=12
+    ax_sse, ax_rho, results, model_names, colors, metric_label='LTUER', lag_months=12,
+    rho_better_fit_arrow=False
 ):
     """
     Shared KDE-density rendering for one row of a ts-fit panel: NMSE
@@ -9919,6 +9920,22 @@ def _render_ts_fit_density_row(
 
     ax_rho.axvline(0, color='gray', ls=':', lw=0.8, alpha=0.6)
     ax_rho.axvline(1, color='black', ls='--', lw=1.4, alpha=0.85)
+    # Counterpart of the NMSE "Better fit" arrow: points right and ends on the rho = 1 line,
+    # which is labelled directly (callers that opt in drop the rho = 1 legend entry). Off by
+    # default so only plot_ltuer_ts_fit_hist changes. x is in data units (tip pinned to
+    # rho = 1, tail at rho = 0.55, right of the density peaks); y is in axes fraction, at the
+    # same height as the NMSE arrow. "Better fit" sits under the arrow (ending short of the line) and the rho = 1 label
+    # runs vertically just left of the line, both where the density tails are low.
+    if rho_better_fit_arrow:
+        _blend = ('data', 'axes fraction')
+        ax_rho.annotate('', xy=(1.0, 0.94), xytext=(0.55, 0.94),
+                         xycoords=_blend, textcoords=_blend,
+                         arrowprops=dict(arrowstyle='->', color='black', lw=1.2))
+        ax_rho.annotate('Better fit', xy=(0.95, 0.89), xycoords=_blend,
+                         ha='right', va='top', fontsize=7.5, color='black',
+                         style='italic')
+        ax_rho.annotate(r'$\rho = 1$', xy=(0.97, 0.55), xycoords=_blend,
+                         ha='right', va='center', rotation=90, fontsize=7.5, color='black')
     ax_rho.set_xlabel(f'Pearson Correlation of {lag_label}\n(Simulated vs. CPS)')
     ax_rho.grid(alpha=0.25, lw=0.5)
 
@@ -9970,16 +9987,15 @@ def plot_ltuer_ts_fit_hist(
 
     _fig_w, _fig_h = TEXTWIDTH, ROW_HEIGHT
     fig, (ax_sse, ax_rho) = plt.subplots(1, 2, figsize=(_fig_w, _fig_h))
-    _render_ts_fit_density_row(ax_sse, ax_rho, results, model_names, colors, metric_label='LTUER', lag_months=12)
+    _render_ts_fit_density_row(ax_sse, ax_rho, results, model_names, colors, metric_label='LTUER', lag_months=12,
+                               rho_better_fit_arrow=True)
 
     fig.suptitle('Mean and Correlation Fit of Occupational LTUER Time Series',
                 fontweight='bold')
     plt.tight_layout()
     add_suptitle_spacing(fig)
-    add_shared_legend(fig, colors,
-                       extra_handles=[Line2D([0], [0], color='black', linestyle='--',
-                                              linewidth=1.4, alpha=0.7, label=f'$\\rho$ = 1')],
-                       ncol=3)
+    # rho = 1 is labelled on the line itself (rho_better_fit_arrow above), so no legend entry.
+    add_shared_legend(fig, colors, ncol=3)
 
     if save and path:
         fname = f'ltuer_ts_fit_hist_{grouping_col}.png'
