@@ -49,11 +49,14 @@ vacancy rates.
 
 | File | Role |
 |---|---|
-| `abm_funs.py` | The agent classes (`worker`, `occupation`, `vac`) and the behavioural functions: search effort, reservation wages, applications, separations, hiring |
-| `model_fun.py` | `run_single_local()`: one full simulation, month by month; returns the economy-wide, occupation-level and worker-level records |
+| **Build files** | |
 | `network_input_builder.py` | Builds the occupational network (`full_omn`, `onet`, ...) and the initial agents |
 | `collate_macro_vars.py` | Loads the observed series the model is compared with (unemployment, vacancy rate, JOLTS) |
+| **Run files** | |
+| `abm_funs.py` | The agent classes (`worker`, `occupation`, `vac`) and the behavioural functions: search effort, reservation wages, applications, separations, hiring |
+| `model_fun.py` | `run_single_local()`: one full simulation, month by month; returns the economy-wide, occupation-level and worker-level records |
 | `auto_run_model_modified.py` | Main driver: runs every model variant with its calibrated parameters, caches the results and makes the main figures |
+| **Plotting and summary files** | |
 | `plot_funs.py` | All figure functions used by the driver and the diagnostic scripts |
 | `plot_style.py` | Shared figure style (matches the R `common_theme`): sizes, fonts, legends, out-of-sample shading |
 | `model_colors.py` | One colour per model variant, used in every figure |
