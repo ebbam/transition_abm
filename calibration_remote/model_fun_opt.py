@@ -12,7 +12,8 @@
 import numpy as np
 import pandas as pd
 from abm_funs import *
-from opt_search_funs import OPT_SEARCH_DEFAULTS, opt_search_and_apply, planner_seeker, planner_assign
+from opt_search_funs import (OPT_SEARCH_DEFAULTS, opt_search_and_apply, planner_seeker, planner_assign,
+                             planner_limited_assign, planner_fwd_assign, McCallRealised, mccall_offer_R)
 import random as random
 from copy import deepcopy 
 import math as math
@@ -68,7 +69,11 @@ def run_single_opt(d_u,
        u_search_rule: unemployed application effort -- "empirical" (CPS schedule draw, default),
            or an optimizing benchmark: "sticky" / "bayes" / "bayes_month" (see OPT_SEARCH_DEFAULTS in opt_search_funs.py),
            or "planner": a central planner assigns all seekers' applications one-to-one each month
-           (planner_assign in opt_search_funs.py); OTJ search then uses the fixed 7% share
+           (planner_assign in opt_search_funs.py); OTJ search then uses the fixed 7% share,
+           or "planner_limited": the planner sets each seeker's number of applications and target occupations
+           within a budget, vacancies within an occupation and hiring stay random (planner_limited_assign)
+           or "planner_fwd": forward-looking limited planner for the unemployed (planner_fwd_assign): McCall's values
+           (the 'realised' reservation wage), applications directed centrally; employed search is unchanged
        opt_search_params: dict overriding OPT_SEARCH_DEFAULTS for the optimizing rules
 
     Returns:
@@ -88,7 +93,8 @@ def run_single_opt(d_u,
     #                        seekers with no acceptable vacancy, acceptable vacancies (sum),
     #                        perceived probability that the month's applications all fail (sum; NaN under the
     #                        empirical rule)]
-    apps_by_dur = defaultdict(lambda: [0, 0, 0, 0, 0, 0.0])
+    # last two slots: sum of reservation wage / previous wage, and the number of seekers it is defined for
+    apps_by_dur = defaultdict(lambda: [0, 0, 0, 0, 0, 0.0, 0.0, 0])
     if not simple_res:
         _next_wid = 0
         for _occ in net:
@@ -111,8 +117,17 @@ def run_single_opt(d_u,
     gender_median_records = []
     d_initial = 0.032
 
-    planner = (u_search_rule == 'planner')
+    # 'planner_limited' shares the planner's seekers and OTJ settings; only the assignment differs
+    planner = u_search_rule in ('planner', 'planner_limited')
+    mccall = (u_search_rule == 'mccall')   # RE benchmark: McCall reservation wage (opt_search_funs)
     planner_prm = {**OPT_SEARCH_DEFAULTS, **(opt_search_params or {})}
+    fwd = (u_search_rule == 'planner_fwd')  # forward-looking limited planner (unemployed only)
+    # 'realised' McCall reservation wage (also the planner's values): ratios and job-finding by origin occupation
+    realised = fwd or (mccall and planner_prm['mccall_r_source'] in ('realised', 'offer_dist'))
+    offer_dist = realised and planner_prm['mccall_r_source'] == 'offer_dist'
+    mccall_hist = McCallRealised(planner_prm) if realised else None
+    if realised:
+        mccall_hist.update(net)   # r_o = mccall_r0 until the first month is recorded
 
     endog_vac_prob = (vac_method != "exog")
     if not endog_vac_prob:
@@ -153,7 +168,12 @@ def run_single_opt(d_u,
         vacancies_by_occ = defaultdict(list)
         for v in vacs_temp:
             vacancies_by_occ[v.occupation_id].append(v)
-        planner_seekers = []   # (worker, employed, b_i) for the "planner" rule
+        planner_seekers = []   # (worker, employed, previous wage) for the "planner" rule
+        fwd_seekers = []       # unemployed seekers for the "planner_fwd" rule
+        if offer_dist:
+            # McCall R (pounds) for this month: offer distribution weighted by the vacancies open now
+            mccall_offer_R(net, {o: len(vs) for o, vs in vacancies_by_occ.items()}, planner_prm,
+                           vac_wages={o: [v.wage for v in vs] for o, vs in vacancies_by_occ.items()})
 
         # allocate new entrants across entry-level occupations exactly - I was originally running into a rounding error
         entry_occs = [o for o in net if o.entry_level]
@@ -200,10 +220,16 @@ def run_single_opt(d_u,
             r_vacs = vacancies_by_occ  
             
             unemp_seekers += len(occ.list_of_unemployed)
+            occ.n_u_search = len(occ.list_of_unemployed)   # for the "mccall" job-finding rate
             if planner:
                 # Applications are allocated by the planner after every occupation has searched
                 planner_seekers.extend(planner_seeker(u, False, planner_prm) for u in occ.list_of_unemployed)
-            for u in ([] if planner else occ.list_of_unemployed):
+            if fwd:
+                # Applications chosen by the forward-looking planner after every occupation has searched
+                for u in occ.list_of_unemployed:
+                    u.apps_sent = 0
+                    fwd_seekers.append(u)
+            for u in ([] if (planner or fwd) else occ.list_of_unemployed):
                 opt_search_and_apply(u, net, r_vacs, disc, app_effort_dat, wage_prefs, mistake_rate, unique_random = False, global_pool_override = vacs_temp, strict_reservation_wage = strict_rw,
                                    u_search_rule = u_search_rule, opt_params = opt_search_params)
                 if not simple_res and t >= delay:
@@ -214,6 +240,10 @@ def run_single_opt(d_u,
                     _rec[3] += getattr(u, 'n_acceptable', 0) == 0
                     _rec[4] += getattr(u, 'n_acceptable', 0)
                     _rec[5] += getattr(u, 'perceived_fail', np.nan)
+                    _rr = getattr(u, 'res_ratio', np.nan)
+                    if np.isfinite(_rr):
+                        _rec[6] += _rr
+                        _rec[7] += 1
 
             if otj:
                 # # For both models, a mean of 7% of employed workers are searching for new jobs
@@ -274,7 +304,8 @@ def run_single_opt(d_u,
             
                     
         if planner:
-            n_u, n_e = planner_assign(planner_seekers, vacancies_by_occ, net, planner_prm)
+            _assign = planner_limited_assign if u_search_rule == 'planner_limited' else planner_assign
+            n_u, n_e = _assign(planner_seekers, vacancies_by_occ, net, planner_prm)
             u_apps += n_u
             e_apps += n_e
             if not simple_res and t >= delay:
@@ -288,6 +319,20 @@ def run_single_opt(d_u,
                     _rec[3] += u.n_acceptable == 0
                     _rec[4] += u.n_acceptable
                     _rec[5] += np.nan
+        if fwd:
+            u_apps += planner_fwd_assign(fwd_seekers, vacancies_by_occ, net, planner_prm, mis_rate=mistake_rate,
+                                         gpool=vacs_temp)
+            if not simple_res and t >= delay:
+                for u in fwd_seekers:
+                    _rec = apps_by_dur[u.time_unemployed]
+                    _rec[0] += 1
+                    _rec[1] += u.apps_sent
+                    _rec[2] += u.apps_sent == 0
+                    _rec[3] += u.n_acceptable == 0
+                    _rec[4] += u.n_acceptable
+                    _rec[5] += u.perceived_fail
+                    _rec[6] += u.res_ratio
+                    _rec[7] += 1
         if not simple_res:
             seekers_rec.append([t+1, unemp_seekers, u_apps, emp_seekers, e_apps])
         # Compute competition metric directly from vacancies_by_occ (no DataFrame needed)
@@ -301,6 +346,11 @@ def run_single_opt(d_u,
                 if np.isnan(val):
                     val = getattr(occ, "competition_last", 0.0)
                 occ.competition_last = val
+            if fwd:
+                # Employed applicants per vacancy by occupation this month: the planner's expectation next month
+                for occ_id, vacs in vacancies_by_occ.items():
+                    net[occ_id].emp_apps_per_vac_last = float(np.mean(
+                        [sum(1 for a in v.applicants if a.time_unemployed == 0) for v in vacs]))
 
             if not simple_res:
                 app_load_rows = [
@@ -371,6 +421,8 @@ def run_single_opt(d_u,
         #     app_load_records.append(app_load_agg)
     
         ### HIRING
+        ue_by_origin = defaultdict(int)   # UE hires by the worker's occupation (for the "mccall" rule)
+        ue_ratios_by_origin = defaultdict(list)   # their accepted / previous wage, entrants excluded ('realised')
         # Ordering of hiring randomised to ensure list order does not matter in filling vacancies...
         random.shuffle(vacs_temp)
         for v_open in vacs_temp:
@@ -387,6 +439,10 @@ def run_single_opt(d_u,
                     v_open.filled = True
 
                     trans_type, origin_occ, dest_occ, ue_dur, pre_wage, new_wage, age, female, longterm, new_entrant = ret
+                    if trans_type == 'UE':
+                        ue_by_origin[origin_occ] += 1
+                        if realised and not new_entrant and pre_wage > 0:
+                            ue_ratios_by_origin[origin_occ].append(new_wage / pre_wage)
 
                     if not simple_res:
                         # Keep the legacy UE-only spell record for backward compatibility
@@ -403,6 +459,23 @@ def run_single_opt(d_u,
                     net[v_open.occupation_id].failed_hires += 1
             assert(len(v_open.applicants) == 0)
 
+
+        if realised:
+            # Next month's 'realised' reservation-wage ratios (McCallRealised)
+            mccall_hist.record(net, ue_by_origin, ue_ratios_by_origin)
+            mccall_hist.update(net)
+        elif mccall:
+            # Inputs to next month's McCall reservation wage: job-finding rate of the unemployed in each
+            # occupation (shrunk to the economy's rate with mccall_m pseudo-observations, as most occupations
+            # hold only a few unemployed) and the economy's separation rate
+            _n_u = sum(o.n_u_search for o in net)
+            _lam = sum(ue_by_origin.values()) / _n_u if _n_u else planner_prm['mccall_lambda0']
+            _emp = sum(len(o.list_of_employed) for o in net)
+            _delta = sum(o.separated for o in net) / _emp if _emp else planner_prm['mccall_delta0']
+            _m = planner_prm['mccall_m']
+            for o in net:
+                o.mccall_lambda = (ue_by_origin.get(o.occupation_id, 0) + _m * _lam) / (o.n_u_search + _m)
+                o.mccall_delta = _delta
 
         # Close a vacancy after it's been open for 6 months
         vacs_temp = [v for v in vacs_temp if not(v.filled) and v.time_open < 6]
@@ -651,7 +724,8 @@ def run_single_opt(d_u,
             data['apps_by_duration'] = pd.DataFrame(
                 [(d, *rec) for d, rec in sorted(apps_by_dur.items())],
                 columns=['Duration', 'Unemployed Seekers', 'Applications Sent', 'Zero-Application Seekers',
-                         'No-Acceptable-Vacancy Seekers', 'Acceptable Vacancies', 'Perceived Monthly Failure'])
+                         'No-Acceptable-Vacancy Seekers', 'Acceptable Vacancies', 'Perceived Monthly Failure',
+                         'Reservation Wage Ratio', 'Reservation Wage Count'])
             avg_wage_offer_diff_df = pd.DataFrame(avg_wage_offer_diff_records)
 
             if app_load_records:

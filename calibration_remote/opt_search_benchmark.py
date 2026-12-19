@@ -14,19 +14,24 @@ alternative rules for unemployed application effort:
   - "fixed":       non-behavioural benchmark: beliefs never erode, no reservation wage
   - "rational":    non-behavioural benchmark: full information on last period's competition,
                    no reservation wage
-  - "planner_*":   central planner assigns every seeker's application one-to-one each month (unemployed and
-                   the employed who search; OTJ search at the fixed 7% share), maximising matches or surplus,
-                   with or without reservation wages (planner_assign in opt_search_funs.py). Run only when named in
-                   OPT_SCENARIOS; outputs go to overnight_N<N>/planner/ unless OPT_OUT_SUBDIR is set:
-                   OPT_SCENARIOS=empirical,sticky,planner_match_rw,planner_match_norw,planner_surplus_rw,planner_surplus_norw
+  - "planner_match" / "planner_surplus": central planner assigns every seeker's application one-to-one each
+                   month (unemployed and the employed who search; OTJ search at the fixed 7% share), maximising
+                   matches, or matches and then surplus over each worker's previous wage; no reservation wages
+                   (planner_assign in opt_search_funs.py)
+  - "empirical_wg" / "sticky_wg": fresh runs of "empirical" / "sticky" that also record the wage outcomes of hires
+The planner and *_wg scenarios run only when named in OPT_SCENARIOS; their outputs go to overnight_N<N>/planner/
+unless OPT_OUT_SUBDIR is set:
+    OPT_SCENARIOS=empirical_wg,sticky_wg,planner_match,planner_surplus
 The two non-behavioural benchmarks run at the behavioural cost (kappa = 0.015) and level-matched
 ("_lm": kappa set so mean applications match the empirical scenario: offline guess, then
 refined with single-run ABM probes; probe log saved to level_match_<scenario>.json).
 See OPT_SEARCH_DEFAULTS / optimal_application_set in opt_search_funs.py and the
 "Optimizing benchmark for the ABM" section of job_search_notebook.ipynb.
 
-Outputs (figures A1-A8, B1 duration Wasserstein, B3 applications by duration, fit summary)
-are regenerated after every finished scenario, so partial results are usable if the run stops.
+Outputs (figures A1-A8, B1 duration Wasserstein, B3 applications by duration, B5 wage outcomes of hires,
+fit summary) are regenerated after every finished scenario, so partial results are usable if the run stops.
+B5 and the wage columns of the fit summary need runs made after the wage-outcome record was added
+(2026-11-09); older caches are left out of B5 and get NaN there.
 Each scenario is cached under a hash of its overrides.
 
 WRITES ONLY INSIDE OUTPUT_PATH (see _out below).
@@ -67,9 +72,9 @@ for _p in _NO_WRITES:
 from network_input_builder import network_input_builder
 from model_fun_opt import run_single_opt
 from collate_macro_vars import gdp_dat, macro_observations, tightness
-from abm_funs import duration_to_prob_dict, applications_sent
+from abm_funs import duration_to_prob_dict, applications_sent, reservation_wage, res_wage_dat
 from opt_search_funs import OPT_SEARCH_DEFAULTS, optimal_application_set, rho_tilde_row
-from plot_style import TEXTWIDTH, ROW_HEIGHT, save_plot_standard, add_shared_legend
+from plot_style import TEXTWIDTH, ROW_HEIGHT, save_plot_standard, add_shared_legend, shade_out_of_sample
 from plot_funs import (plot_uer_vac, plot_ltuer, plot_bev_curve_color, plot_cd_vs_td, plot_trans_rates,
                        plot_seeker_comp_line, plot_applications_and_composition, plot_market_tightness,
                        plot_gender_pay_gap_ts, plot_duration_wasserstein_rank_heatmap,
@@ -84,6 +89,7 @@ CALIB_V_LINE = ["2000-12-01", "2019-05-01"]
 DELAY       = 25
 N_SIMS      = int(os.environ.get('OPT_N_SIMS', 10))   # OPT_N_SIMS=1 for a quick smoke test
 FORCE_RERUN = False
+N_PARALLEL  = int(os.environ.get('OPT_PARALLEL', 1))   # OPT_PARALLEL=5: the runs of a scenario in parallel processes
 CONFIDENCE_LEVEL = 0.95
 KAPPA_BEHAV = 0.015          # cost used by the behavioural rules (notebook round 3)
 
@@ -91,12 +97,18 @@ OUTPUT_PATH = os.path.join(
     PROJECT_ROOT,
     f"output/calib_final/{NW}/exog_vac/figures/covid_oos/opt_search_benchmark/"
 )
-RUN_DIR = os.path.join(OUTPUT_PATH, f"overnight_N{N_SIMS}/")
+# Reference model: OPT_REF_MODEL=otj_disc runs every scenario on Behavioural w.o. Cyc. OTJ w. RW (fixed 7% on-the-job
+# search, its own calibrated parameters) in a separate folder; caches are keyed on the scenario overrides only, so the
+# two reference models must never share a RUN_DIR
+REF_MODEL = os.environ.get('OPT_REF_MODEL', 'otj_cyclical_e_disc')
+assert REF_MODEL in ('otj_cyclical_e_disc', 'otj_disc'), f"unknown OPT_REF_MODEL {REF_MODEL}"
+RUN_DIR = os.path.join(OUTPUT_PATH, f"overnight_N{N_SIMS}" + ("" if REF_MODEL == 'otj_cyclical_e_disc'
+                                                               else f"_{REF_MODEL}") + "/")
 # Outputs (figures, fit summary) can go to a subfolder of RUN_DIR, e.g. OPT_OUT_SUBDIR=core for a re-plot of a
 # scenario subset from the cached runs; caches and level-match logs are always read from RUN_DIR
 _only = [x for x in os.environ.get('OPT_SCENARIOS', '').split(',') if x]   # e.g. OPT_SCENARIOS=empirical,sticky
 _out_subdir = os.environ.get("OPT_OUT_SUBDIR") or (
-    "planner" if any(n.startswith('planner') for n in _only)
+    "planner" if any(n.startswith('planner') or n.endswith('_wg') for n in _only)
     else "cps_calibration" if (not _only or "sticky_cps" in _only) else "")
 OUT_DIR = os.path.join(RUN_DIR, _out_subdir + "/") if _out_subdir else RUN_DIR
 FIG_DIR = os.path.join(OUT_DIR, "figures/")
@@ -138,17 +150,63 @@ SCENARIOS = {
     'sticky_cps': {'u_search_rule': 'sticky',
                    'opt_search_params': {'p_bar': 0.20, 'kappa': 0.0169,
                                          'beta0': 1.0, 'omega': 0.10, 'r': 0.10}},
-    # Central planner (planner_assign in opt_search_funs.py): run only when named in OPT_SCENARIOS
-    'planner_match_rw':     {'u_search_rule': 'planner',
-                             'opt_search_params': {'planner_objective': 'matches', 'use_res_wage': True}},
-    'planner_match_norw':   {'u_search_rule': 'planner',
-                             'opt_search_params': {'planner_objective': 'matches', 'use_res_wage': False}},
-    'planner_surplus_rw':   {'u_search_rule': 'planner',
-                             'opt_search_params': {'planner_objective': 'surplus', 'use_res_wage': True}},
-    'planner_surplus_norw': {'u_search_rule': 'planner',
-                             'opt_search_params': {'planner_objective': 'surplus', 'use_res_wage': False}},
+    # Central planner (planner_assign in opt_search_funs.py)
+    'planner_match':   {'u_search_rule': 'planner', 'opt_search_params': {'planner_objective': 'matches'}},
+    'planner_surplus': {'u_search_rule': 'planner', 'opt_search_params': {'planner_objective': 'surplus'}},
+    # Full-information rule with full information on offers too (every vacancy in the connected occupations,
+    # as mccall_lm), so it differs from mccall_lm only by the reservation wage
+    'nb_rational_full_lm': {'u_search_rule': 'rational',
+                            'opt_search_params': {'p_bar': 0.20, 'kappa': 'level_match', 'use_res_wage': False,
+                                                  'full_offer_set': True}},
+    # Rational-expectations (McCall) benchmark: true pick probabilities (as "rational") and the McCall
+    # reservation wage (b = 0.4 x previous wage, beta = 0.996, last month's job-finding rate in the worker's
+    # occupation, last month's separation rate); full information on offers: every vacancy in the connected
+    # occupations, weighted by the network (full_offer_set); applications level-matched to the paper model
+    'mccall_lm': {'u_search_rule': 'mccall',
+                  'opt_search_params': {'p_bar': 0.20, 'kappa': 'level_match', 'use_res_wage': True,
+                                        'mccall_b': 0.4, 'mccall_beta': 0.996, 'full_offer_set': True}},
+    # McCall baseline without any benefit from unemployment (b = 0), consistent with the main-text model, which
+    # has no unemployment income; mccall_lm (b = 0.4) is kept as a robustness check
+    'mccall_b0_lm': {'u_search_rule': 'mccall',
+                     'opt_search_params': {'p_bar': 0.20, 'kappa': 'level_match', 'use_res_wage': True,
+                                           'mccall_b': 0.0, 'mccall_beta': 0.996, 'full_offer_set': True}},
+    # Raw-network-weight ranking (rank_weight='raw'): vacancies valued with the raw network weights, as in the
+    # paper model, instead of the percentile rank rho_tilde. kappa0 = starting point for level matching, from
+    # single-run diagnostics (diagnostics_mccall/rawrank_*)
+    'mccall_b0_raw_lm': {'u_search_rule': 'mccall',
+                         'opt_search_params': {'p_bar': 0.20, 'kappa': 'level_match', 'kappa0': 0.00012,
+                                               'use_res_wage': True, 'mccall_b': 0.0, 'mccall_beta': 0.996,
+                                               'full_offer_set': True, 'rank_weight': 'raw'}},
+    'nb_rational_full_raw_lm': {'u_search_rule': 'rational',
+                                'opt_search_params': {'p_bar': 0.20, 'kappa': 'level_match', 'kappa0': 0.0009,
+                                                      'use_res_wage': False, 'full_offer_set': True,
+                                                      'rank_weight': 'raw'}},
+    # Limited planner: sets application counts and target occupations, hiring stays random
+    # (planner_limited_assign in opt_search_funs.py)
+    'planner_limited': {'u_search_rule': 'planner_limited',
+                        'opt_search_params': {'planner_apps_per_u': 5.34, 'planner_apps_per_e': 1.0}},
 }
-PLANNER_SCENARIOS = [n for n in SCENARIOS if n.startswith('planner')]
+# Fresh runs of 'empirical' and 'sticky' (same settings) that also record the wage outcomes of hires; their
+# cached runs predate that record. Separate names, so the caches behind the earlier outputs stay untouched.
+SCENARIOS['empirical_wg'] = deepcopy(SCENARIOS['empirical'])
+SCENARIOS['sticky_wg'] = deepcopy(SCENARIOS['sticky'])
+# McCall with its own separation parameters: d_u and gamma_u re-estimated by ABC-SMC with the McCall rule in place
+# (opt_search_recalibrate.py, posterior-weighted means in recalibration_otj_disc/mccall_estimate.json, 2026-11-25).
+# Top-level d_u/gamma_u override the reference model's values in run_scenario. kappa is held at the value used in
+# the ABC calibration (level_match_mccall_b0_raw_lm.json), so these runs are the model that was calibrated; mean
+# applications are reported in fit_summary.csv to check they stay near the CPS-schedule target.
+SCENARIOS['mccall_recal_lm'] = deepcopy(SCENARIOS['mccall_b0_raw_lm'])
+SCENARIOS['mccall_recal_lm']['opt_search_params']['kappa'] = 0.0001846
+SCENARIOS['mccall_recal_lm']['opt_search_params'].pop('kappa0')
+SCENARIOS['mccall_recal_lm'].update({'d_u': 0.011234836625878932, 'gamma_u': 0.04603193396154345})
+# Variants kept for the paper (opt_search_variants.py): McCall-30, McCall-all, forward-looking planner; kappa from the
+# data month (None until opt_search_kappa_data.py has run; such a scenario is skipped when named)
+import opt_search_variants as _ov
+for _n in _ov.VARIANTS:
+    SCENARIOS[_n] = _ov.variant(_n, required=False)
+# Run only when named in OPT_SCENARIOS
+OPT_IN_SCENARIOS = ['planner_match', 'planner_surplus', 'planner_limited', 'mccall_lm', 'mccall_b0_lm', 'mccall_b0_raw_lm', 'nb_rational_full_raw_lm', 'nb_rational_full_lm', 'empirical_wg', 'sticky_wg', 'mccall_recal_lm',
+                    *_ov.VARIANTS]
 SCENARIO_LABELS = {
     'empirical':      'CPS Schedule (Current ABM)',
     'sticky':         'Optimizing: Sticky Beliefs',
@@ -159,17 +217,39 @@ SCENARIO_LABELS = {
     'nb_rational':    'Non-Behavioural Optimizing: Full Information (kappa = 0.015)',
     'sticky_r105':    'Optimizing: Sticky Beliefs (r = 0.105)',
     'sticky_cps':     'Optimizing: Sticky Beliefs (CPS-Calibrated)',
-    'planner_match_rw':     'Planner: Max Matches (Reservation Wages)',
-    'planner_match_norw':   'Planner: Max Matches (No Reservation Wages)',
-    'planner_surplus_rw':   'Planner: Max Surplus (Reservation Wages)',
-    'planner_surplus_norw': 'Planner: Max Surplus (No Reservation Wages)',
+    'planner_match':   'Planner: Max Matches',
+    'planner_surplus': 'Planner: Max Surplus (Over Previous Wage)',
+    'planner_limited': 'Limited Planner: Directs Applications, Random Hiring',
+    'mccall_lm':       'Rational Expectations: McCall',
+    'mccall_b0_lm':    'Rational Expectations: McCall (b = 0)',
+    'mccall_b0_raw_lm': 'Rational Expectations: McCall',
+    'mccall_recal_lm': 'Rational Expectations: McCall (Recalibrated)',
+    'nb_rational_full_raw_lm': 'Non-Behavioural Optimizing: Full Information (All Vacancies)',
+    'nb_rational_full_lm': 'Non-Behavioural Optimizing: Full Information (All Vacancies)',
+    'empirical_wg':    'CPS Schedule (Current ABM)',
+    'sticky_wg':       'Optimizing: Sticky Beliefs',
+    **_ov.LABELS,
 }
 SCENARIO_COLORS = {
-    'empirical': '#4D4D4D', 'sticky': '#1F78B4', 'bayes_month': '#33A02C',
-    'nb_fixed_lm': '#FF7F00', 'nb_rational_lm': '#6A3D9A',
-    'nb_fixed': '#FDBF6F', 'nb_rational': '#CAB2D6', 'sticky_r105': '#A6CEE3', 'sticky_cps': '#E31A1C',
-    'planner_match_rw': '#B15928', 'planner_match_norw': '#E7298A',
-    'planner_surplus_rw': '#66A61E', 'planner_surplus_norw': '#A6761D',
+    # grouped by rung: data-driven grey; behavioural optimizing blues; non-behavioural greens; planners oranges;
+    # McCall (rational expectations) purple
+    'empirical': '#4D4D4D', 'empirical_wg': '#4D4D4D',
+    'sticky': '#08306B', 'sticky_wg': '#08306B', 'bayes_month': '#4292C6',
+    'sticky_r105': '#6BAED6', 'sticky_cps': '#2171B5',
+    'nb_fixed_lm': '#00441B', 'nb_rational_lm': '#238B45', 'nb_rational_full_lm': '#74C476',
+    'nb_fixed': '#41AB5D', 'nb_rational': '#A1D99B',
+    'planner_match': '#7F2704', 'planner_surplus': '#D94801', 'planner_limited': '#FD8D3C',
+    'mccall_lm': '#7B3294', 'mccall_b0_lm': '#7B3294', 'mccall_b0_raw_lm': '#7B3294', 'nb_rational_full_raw_lm': '#74C476',
+    'mccall_recal_lm': '#C51B7D',   # magenta: next to the purple of McCall at the reference parameters
+    **_ov.COLORS,
+}
+# Wage outcomes of hires (_wage_outcomes) reported in fit_summary.csv: column -> summary name
+WAGE_SUMMARY_COLS = {
+    'UE Wage Ratio': 'ue_wage_ratio',
+    'UE Share At Or Below Previous Wage': 'ue_share_at_or_below_prev_wage',
+    'UE Share Below Reservation Wage': 'ue_share_below_res_wage',
+    'UE Surplus Over Reservation Wage': 'ue_surplus_over_res_wage',
+    'EE Wage Ratio': 'ee_wage_ratio',
 }
 
 # ── Reference model inputs (mirrors entry_policy_exercise.py) ────────────────
@@ -184,9 +264,13 @@ CALIB_CSV = os.path.join(
     "output/calib_final/full_omn/exog_vac/"
     "calibrated_params_all_theta_signal_exog_wage_update_True.csv"
 )
+if REF_MODEL == 'otj_disc':
+    # non-cyclical models are calibrated in the file without the theta signal
+    CALIB_CSV = CALIB_CSV.replace("calibrated_params_all_theta_signal_", "calibrated_params_all_")
 _param_df = pd.read_csv(CALIB_CSV)
-_ref = (_param_df[_param_df['model_cat'] == 'otj_cyclical_e_disc']
+_ref = (_param_df[_param_df['model_cat'] == REF_MODEL]
         .sort_values('Timestamp', ascending=False))
+assert len(_ref), f"no calibrated parameters for {REF_MODEL} in {CALIB_CSV}"
 
 _obs = macro_observations.loc[
     (macro_observations['DATE'] >= CALIB_DATE[0]) &
@@ -211,9 +295,9 @@ REF_BASE_PARAMS = {
     'vac_method':         'exog',
     'vac_wage_update':    True,
     'steady_state':       False,
-    # model spec: Behavioural w. Cyc. OTJ w. RW (otj_cyclical_e_disc)
+    # model spec: Behavioural w. Cyc. OTJ w. RW (otj_cyclical_e_disc) or w.o. Cyc. OTJ (otj_disc)
     'otj':                True,
-    'cyc_otj':            True,
+    'cyc_otj':            REF_MODEL == 'otj_cyclical_e_disc',
     'cyc_ue':             False,
     'disc':               True,
     'wage_prefs':         True,
@@ -224,10 +308,12 @@ REF_BASE_PARAMS = {
     # calibrated params, held fixed across scenarios
     'gamma_u': float(_ref.loc[_ref['Parameter'] == 'gamma_u', 'Value'].iloc[0]),
     'd_u':     float(_ref.loc[_ref['Parameter'] == 'd_u',     'Value'].iloc[0]),
-    'theta':   float(_ref.loc[_ref['Parameter'] == 'theta',   'Value'].iloc[0]),
+    # theta only enters cyclical on-the-job search; None for otj_disc, as in auto_run_model_modified.py
+    'theta':   (float(_ref.loc[_ref['Parameter'] == 'theta', 'Value'].iloc[0])
+                if REF_MODEL == 'otj_cyclical_e_disc' else None),
 }
-print(f"  Reference params: gamma_u={REF_BASE_PARAMS['gamma_u']:.4f}, "
-      f"d_u={REF_BASE_PARAMS['d_u']:.5f}, theta={REF_BASE_PARAMS['theta']:.4f}")
+print(f"  Reference model {REF_MODEL}: gamma_u={REF_BASE_PARAMS['gamma_u']:.4f}, "
+      f"d_u={REF_BASE_PARAMS['d_u']:.5f}, theta={REF_BASE_PARAMS['theta']}", flush=True)
 
 
 # ── Run / load scenarios ──────────────────────────────────────────────────────
@@ -236,41 +322,108 @@ def _monthly_dates(n):
     return pd.date_range(start=CALIB_DATE[0], periods=n, freq='MS')
 
 
+# OPT_CACHE_TAG=ws gives fresh caches ({name}_{key}_N<N>_ws.pkl) for scenarios that already have one, e.g. to
+# add the per-hire UE record (ue_hires) without overwriting the caches behind earlier outputs
+CACHE_TAG = os.environ.get('OPT_CACHE_TAG', '')
+
+
 def _cache_path(name, overrides):
     key = hashlib.md5(json.dumps(overrides, sort_keys=True).encode()).hexdigest()[:8]
-    return _out(RUN_DIR, f"{name}_{key}_N{N_SIMS}.pkl")
+    tag = f"_{CACHE_TAG}" if CACHE_TAG else ""
+    return _out(RUN_DIR, f"{name}_{key}_N{N_SIMS}{tag}.pkl")
+
+
+def _wage_outcomes(trans, g):
+    """Monthly wage outcomes of hires, from the per-hire transition log (recorded months only).
+    UE excludes new entrants' first job: their 'previous wage' is the entry draw, not a job they held.
+    Reservation wage = previous wage x the expected reservation-wage multiplier at the spell's duration
+    (the draw each seeker actually used is not logged)."""
+    t = trans[trans['Time Step'].isin(g['Time Step'])]
+    ue = t[(t['TransitionType'] == 'UE') & ~t['NewEntrant'].astype(bool)].copy()
+    ee = t[t['TransitionType'] == 'EE'].copy()
+    mult = {d: reservation_wage(d, res_wage_dat, expectation=True) for d in ue['UEDuration'].unique()}
+    ue['ratio'] = ue['AcceptedWage'] / ue['PreSepWage']
+    ue['res'] = ue['PreSepWage'] * ue['UEDuration'].map(mult)
+    ue['at_or_below_prev'] = ue['ratio'] <= 1.0
+    ue['below_res'] = ue['AcceptedWage'] < ue['res']
+    ue['surplus_rel'] = (ue['AcceptedWage'] - ue['res']) / ue['PreSepWage']
+    ee['ratio'] = ee['AcceptedWage'] / ee['PreSepWage']
+    gu, ge = ue.groupby('Time Step'), ee.groupby('Time Step')
+    out = pd.DataFrame({
+        'UE Hires (Excl. Entrants)': gu.size(),
+        'UE Wage Ratio': gu['ratio'].mean(),
+        'UE Share At Or Below Previous Wage': gu['at_or_below_prev'].mean(),
+        'UE Share Below Reservation Wage': gu['below_res'].mean(),
+        'UE Surplus Over Reservation Wage': gu['surplus_rel'].mean(),
+        'EE Hires': ge.size(),
+        'EE Wage Ratio': ge['ratio'].mean(),
+    }).reindex(g['Time Step'].to_numpy())
+    out[['UE Hires (Excl. Entrants)', 'EE Hires']] = out[['UE Hires (Excl. Entrants)', 'EE Hires']].fillna(0)
+    out = out.rename_axis('Time Step').reset_index()
+    out['DATE'] = g['DATE'].to_numpy()
+    return out
 
 
 def run_scenario(name, overrides, n_sims=N_SIMS):
     """n_sims runs of the reference model with overrides. Returns a dict of per-run lists /
     concatenated frames (each tagged with 'sim_id')."""
-    grouped_runs, seekers_runs, stock_runs, abd_runs = [], [], [], []
-    for i in range(n_sims):
-        t0 = time.time()
-        params = deepcopy(REF_BASE_PARAMS)
-        params.update(overrides)
-        (_, sim_grouped, _, data, seekers_rec, _, _, _, _, _, ue_stock_df, _) = run_single_opt(**params)
-        g = sim_grouped.copy()
-        g['DATE'] = _monthly_dates(len(g))
-        g['LTUER'] = g['LT Unemployed Persons'] / g['Unemployment']
-        g['AVGWAGE'] = g['Total_Wages'] / g['Employment']
-        g['Seeker Composition'] = g['Employed Seekers'] / (g['Employed Seekers'] + g['Unemployed Seekers'])
+    grouped_runs, seekers_runs, stock_runs, abd_runs, wage_runs, hire_runs = [], [], [], [], [], []
+    if N_PARALLEL > 1 and n_sims > 1:
+        # forked worker processes, one run each; each reseeds from the OS (forked children would otherwise share
+        # the parent's random state and produce identical runs)
+        import multiprocessing as mp
+        with mp.get_context('fork').Pool(min(N_PARALLEL, n_sims)) as pool:
+            outs = pool.map(_run_one_reseeded, [(name, overrides, n_sims, i) for i in range(n_sims)])
+    else:
+        outs = [_run_one(name, overrides, n_sims, i) for i in range(n_sims)]
+    for g, s, st, abd, w, h in outs:
         grouped_runs.append(g)
-        s = seekers_rec.copy()
-        s['DATE'] = _monthly_dates(len(s))
-        s['Application Effort (U)'] = s['Applications Sent (Unemployed)'] / s['Unemployed Seekers']
-        s['Application Effort (E)'] = s['Applications Sent (Employed)'] / s['Employed Seekers']
         seekers_runs.append(s)
-        st = ue_stock_df[['Time Step', 'UEDuration']].astype('int32')
-        st['sim_id'] = np.int16(i)
         stock_runs.append(st)
-        abd = data['apps_by_duration'].copy()
-        abd['sim_id'] = i
         abd_runs.append(abd)
-        print(f"    [{name}] {i + 1}/{n_sims} done ({(time.time() - t0) / 60:.1f} min)", flush=True)
+        wage_runs.append(w)
+        hire_runs.append(h)
     return {'grouped': grouped_runs, 'seekers': seekers_runs,
             'ue_stock': pd.concat(stock_runs, ignore_index=True),
-            'apps_by_duration': pd.concat(abd_runs, ignore_index=True)}
+            'apps_by_duration': pd.concat(abd_runs, ignore_index=True),
+            'wage_outcomes': wage_runs,
+            'ue_hires': pd.concat(hire_runs, ignore_index=True)}
+
+
+def _run_one_reseeded(args):
+    seed = int.from_bytes(os.urandom(4), 'little')
+    random.seed(seed)
+    np.random.seed(seed)
+    return _run_one(*args)
+
+
+def _run_one(name, overrides, n_sims, i):
+    """One run of the reference model with overrides; returns its per-run records (tagged with sim_id = i)."""
+    t0 = time.time()
+    params = deepcopy(REF_BASE_PARAMS)
+    params.update(overrides)
+    (_, sim_grouped, _, data, seekers_rec, _, _, _, _, _, ue_stock_df, trans_df) = run_single_opt(**params)
+    g = sim_grouped.copy()
+    g['DATE'] = _monthly_dates(len(g))
+    g['LTUER'] = g['LT Unemployed Persons'] / g['Unemployment']
+    g['AVGWAGE'] = g['Total_Wages'] / g['Employment']
+    g['Seeker Composition'] = g['Employed Seekers'] / (g['Employed Seekers'] + g['Unemployed Seekers'])
+    s = seekers_rec.copy()
+    s['DATE'] = _monthly_dates(len(s))
+    s['Application Effort (U)'] = s['Applications Sent (Unemployed)'] / s['Unemployed Seekers']
+    s['Application Effort (E)'] = s['Applications Sent (Employed)'] / s['Employed Seekers']
+    st = ue_stock_df[['Time Step', 'UEDuration']].astype('int32')
+    st['sim_id'] = np.int16(i)
+    abd = data['apps_by_duration'].copy()
+    abd['sim_id'] = i
+    # Compact per-hire UE record (for wage scarring by duration, B6); entrants' first jobs dropped
+    h = trans_df[(trans_df['TransitionType'] == 'UE') & ~trans_df['NewEntrant'].astype(bool)]
+    h = pd.DataFrame({'Time Step': h['Time Step'].astype('int16'),
+                      'UEDuration': h['UEDuration'].astype('int16'),
+                      'ratio': (h['AcceptedWage'] / h['PreSepWage']).astype('float32')})
+    h['sim_id'] = np.int16(i)
+    print(f"    [{name}] {i + 1}/{n_sims} done ({(time.time() - t0) / 60:.1f} min)", flush=True)
+    return g, s, st, abd, _wage_outcomes(trans_df, g), h
 
 
 # ── Level matching for the non-behavioural benchmarks (before their ABM runs) ─
@@ -448,6 +601,17 @@ def make_outputs(results):
             m = m[m['DATE'] <= window_end]
         return {k: np.sqrt(np.nanmean((m[k] - m[k + '_obs']) ** 2)) for k in ['UER', 'VACRATE', 'LTUER']}
 
+    def _wage_summary(wruns):
+        """Hire-weighted means over all recorded months, per run, then averaged across runs.
+        NaN for caches made before the wage-outcome record existed."""
+        if not wruns:
+            return {k: np.nan for k in WAGE_SUMMARY_COLS}
+        out = {}
+        for col, key in WAGE_SUMMARY_COLS.items():
+            w = 'EE Hires' if col.startswith('EE') else 'UE Hires (Excl. Entrants)'
+            out[key] = np.mean([np.nansum(r[col] * r[w]) / r[w].sum() for r in wruns])
+        return out
+
     rows = []
     for n in names:
         runs = results[n]['grouped']
@@ -459,6 +623,7 @@ def make_outputs(results):
                      **{c: r_all[c].mean() for c in r_all},
                      'mean_UER': np.mean([g['UER'].mean() for g in runs]),
                      'mean_apps_per_u': abd['Applications Sent'].sum() / abd['Unemployed Seekers'].sum(),
+                     **_wage_summary(results[n].get('wage_outcomes')),
                      'opt_search_params': json.dumps(SCENARIOS_RESOLVED[n].get('opt_search_params', {}))})
     summary = pd.DataFrame(rows).set_index('scenario')
     summary.to_csv(_out(OUT_DIR, "fit_summary.csv"))
@@ -510,6 +675,7 @@ def make_outputs(results):
                          for d in range(1, max_dur + 1)})
         fig, (ax, ax2) = plt.subplots(2, 1, figsize=(TEXTWIDTH, ROW_HEIGHT * 2.2), sharex=True)
         rows_b3 = []
+        top = []   # (scenario, mean, half) for the applications-only version
         for n in names:
             abd = results[n]['apps_by_duration']
             abd = abd[(abd['Duration'] >= 1) & (abd['Duration'] <= max_dur)]
@@ -521,6 +687,7 @@ def make_outputs(results):
             mean, half = _ratio('Applications Sent')
             ax.plot(mean.index, mean.values, color=SCENARIO_COLORS[n])
             ax.fill_between(mean.index, mean - half, mean + half, color=SCENARIO_COLORS[n], alpha=0.2, lw=0)
+            top.append((n, mean, half))
             row = pd.DataFrame({'scenario': n, 'Duration': mean.index, 'mean_apps': mean.values,
                                 'ci_half_width': half.values})
             if 'Zero-Application Seekers' in abd:      # caches from before the diagnostic lack it
@@ -546,6 +713,20 @@ def make_outputs(results):
         save_plot_standard(fig, _out(FIG_DIR, "applications_by_duration_vs_cps.png"),
                            aspect_ratio=ROW_HEIGHT * 2.2 / TEXTWIDTH)
         pd.concat(rows_b3).to_csv(_out(OUT_DIR, "applications_by_duration.csv"), index=False)
+        # Applications-only version (top panel alone)
+        fig, ax = plt.subplots(figsize=(TEXTWIDTH, ROW_HEIGHT * 1.2))
+        for n, mean, half in top:
+            ax.plot(mean.index, mean.values, color=SCENARIO_COLORS[n])
+            ax.fill_between(mean.index, mean - half, mean + half, color=SCENARIO_COLORS[n], alpha=0.2, lw=0)
+        ax.plot(cps.index, cps.values, color='black', linestyle='--')
+        ax.set_ylabel("Applications per Seeker")
+        ax.set_xlabel("Months Unemployed")
+        ax.set_title("Applications by Unemployment Duration: Model vs CPS", fontweight='bold')
+        plt.tight_layout()
+        add_shared_legend(fig, colors, ncol=2,
+                          extra_handles=[Line2D([0], [0], color='black', linestyle='--', label='CPS Schedule')])
+        save_plot_standard(fig, _out(FIG_DIR, "applications_by_duration_vs_cps_apps_only.png"),
+                           aspect_ratio=ROW_HEIGHT * 1.2 / TEXTWIDTH)
     _try("B3 Applications by duration", _b3)
 
     # B4 perceived 3-month job finding vs Mueller, Spinnewijn & Topa (2021) Figure 3 (untargeted; optimizing
@@ -612,28 +793,324 @@ def make_outputs(results):
                            aspect_ratio=ROW_HEIGHT * 3 / TEXTWIDTH)
     _try("Overview figure", _overview)
 
+    # B5 wage outcomes of hires: annual hire-weighted means, mean and 95% CI across runs
+    # (scenarios cached before the wage-outcome record existed are left out)
+    def _b5():
+        have = [n for n in names if results[n].get('wage_outcomes')]
+        if not have:
+            return
+        panels = [('UE Wage Ratio', 'UE Hires (Excl. Entrants)', "UE: Accepted / Previous Wage", "Ratio", 1.0),
+                  ('UE Share At Or Below Previous Wage', 'UE Hires (Excl. Entrants)',
+                   "UE: Share Hired At or Below Previous Wage", "Share", None),
+                  ('EE Wage Ratio', 'EE Hires', "EE: Accepted / Previous Wage", "Ratio", 1.0)]
+        # 'UE Share Below Reservation Wage' is still computed (fit_summary) but not plotted: the planner
+        # scenarios have no reservation wage, so the panel only applied an outside yardstick to them
+        fig, axes = plt.subplots(3, 1, figsize=(TEXTWIDTH, ROW_HEIGHT * 3), sharex=True)
+        rows_b5 = []
+        for n in have:
+            for ax, (col, w, title, ylab, ref) in zip(axes.flat, panels):
+                per = pd.DataFrame({
+                    i: (r.assign(y=r['DATE'].dt.year, num=r[col].fillna(0) * r[w])
+                        .groupby('y')[['num', w]].sum().pipe(lambda d: d['num'] / d[w].replace(0, np.nan)))
+                    for i, r in enumerate(results[n]['wage_outcomes'])})
+                mean = per.mean(axis=1)
+                half = 1.96 * per.std(axis=1) / np.sqrt(per.shape[1]) if per.shape[1] > 1 else 0 * mean
+                ax.plot(mean.index, mean.values, color=SCENARIO_COLORS[n])
+                ax.fill_between(mean.index, mean - half, mean + half, color=SCENARIO_COLORS[n], alpha=0.2, lw=0)
+                ax.set_title(title, fontweight='bold', fontsize=9)
+                ax.set_ylabel(ylab)
+                if ref is not None:
+                    ax.axhline(ref, color='black', linestyle=':', linewidth=0.8)
+                rows_b5.append(pd.DataFrame({'scenario': n, 'measure': col, 'year': mean.index,
+                                             'mean': mean.values, 'ci_half_width': np.asarray(half)}))
+        plt.tight_layout()
+        add_shared_legend(fig, {SCENARIO_LABELS[n]: SCENARIO_COLORS[n] for n in have}, ncol=2)
+        save_plot_standard(fig, _out(FIG_DIR, "hire_wage_outcomes.png"), aspect_ratio=ROW_HEIGHT * 3 / TEXTWIDTH)
+        pd.concat(rows_b5).to_csv(_out(OUT_DIR, "hire_wage_outcomes.csv"), index=False)
+    _try("B5 Wage outcomes of hires", _b5)
+
+    # B6 wage scarring by unemployment duration: UE hires (excl. entrants' first jobs) after the burn-in,
+    # accepted / previous wage by completed spell length; mean across runs of per-run bin means, 95% CI
+    # (scenarios cached before the per-hire record existed are left out)
+    def _b6():
+        have = [n for n in names if 'ue_hires' in results[n]]
+        if not have:
+            return
+        bins, labels = [1, 3, 6, 12, 24, np.inf], ['1-2', '3-5', '6-11', '12-23', '24+']
+        fig, axes = plt.subplots(2, 1, figsize=(TEXTWIDTH, ROW_HEIGHT * 2), sharex=True)
+        x = np.arange(len(labels))
+        rows_b6 = []
+        for n in have:
+            h = results[n]['ue_hires']
+            h = h[h['Time Step'] >= DELAY].assign(
+                bin=lambda d: pd.cut(d['UEDuration'], bins=bins, labels=labels, right=False),
+                below=lambda d: d['ratio'] <= 1.0)
+            per = h.groupby(['sim_id', 'bin'], observed=False).agg(
+                ratio=('ratio', 'mean'), below=('below', 'mean'), n=('ratio', 'size')).reset_index()
+            per['share'] = per['n'] / per.groupby('sim_id')['n'].transform('sum')
+            for ax, col in zip(axes, ['ratio', 'below']):
+                piv = per.pivot(index='bin', columns='sim_id', values=col).reindex(labels)
+                mean = piv.mean(axis=1)
+                half = 1.96 * piv.std(axis=1) / np.sqrt(piv.shape[1]) if piv.shape[1] > 1 else 0 * mean
+                ax.errorbar(x, mean.values, yerr=np.asarray(half), color=SCENARIO_COLORS[n], marker='o',
+                            markersize=3, capsize=2, linewidth=1.2)
+                rows_b6.append(pd.DataFrame({'scenario': n, 'measure': col, 'duration_bin': labels,
+                                             'mean': mean.values, 'ci_half_width': np.asarray(half)}))
+        for ax, t, yl in zip(axes, ["UE: Accepted / Previous Wage by Months Unemployed",
+                                    "UE: Share Hired At or Below Previous Wage"], ["Ratio", "Share"]):
+            ax.set_title(t, fontweight='bold', fontsize=9)
+            ax.set_ylabel(yl)
+        axes[0].axhline(1.0, color='black', linestyle=':', linewidth=0.8)
+        axes[-1].set_xticks(x, labels)
+        axes[-1].set_xlabel("Months Unemployed at Hire")
+        plt.tight_layout()
+        add_shared_legend(fig, {SCENARIO_LABELS[n]: SCENARIO_COLORS[n] for n in have}, ncol=2)
+        save_plot_standard(fig, _out(FIG_DIR, "wage_scarring_by_duration.png"),
+                           aspect_ratio=ROW_HEIGHT * 2 / TEXTWIDTH)
+        pd.concat(rows_b6).to_csv(_out(OUT_DIR, "wage_scarring_by_duration.csv"), index=False)
+    _try("B6 Wage scarring by duration", _b6)
+
+    # B7 reservation wage / previous wage by unemployment duration (runs made after the record was added,
+    # 2026-11-09): data-driven draw (DWS) for the CPS-schedule and behavioural rules, McCall R for "mccall";
+    # the planners have none
+    def _b7():
+        # rules without a reservation wage are left out (runs before 2026-11-10 recorded the unused DWS draw)
+        have = [n for n in names if 'Reservation Wage Count' in results[n]['apps_by_duration']
+                and results[n]['apps_by_duration']['Reservation Wage Count'].sum() > 0
+                and SCENARIOS_RESOLVED[n].get('opt_search_params', {}).get('use_res_wage', True)]
+        if not have:
+            return
+        max_dur = 24
+        fig, ax = plt.subplots(figsize=(TEXTWIDTH, ROW_HEIGHT))
+        rows_b7 = []
+        for n in have:
+            abd = results[n]['apps_by_duration']
+            abd = abd[(abd['Duration'] >= 1) & (abd['Duration'] <= max_dur)]
+            per = abd.assign(r=abd['Reservation Wage Ratio'] / abd['Reservation Wage Count'].replace(0, np.nan)).pivot_table(
+                index='Duration', columns='sim_id', values='r')
+            mean, half = per.mean(axis=1), 1.96 * per.std(axis=1) / np.sqrt(per.shape[1])
+            ax.plot(mean.index, mean.values, color=SCENARIO_COLORS[n])
+            ax.fill_between(mean.index, mean - half, mean + half, color=SCENARIO_COLORS[n], alpha=0.2, lw=0)
+            rows_b7.append(pd.DataFrame({'scenario': n, 'Duration': mean.index, 'mean_res_ratio': mean.values,
+                                         'ci_half_width': half.values}))
+        d = np.arange(1, max_dur + 1)
+        ax.plot(d, [reservation_wage(x, res_wage_dat, expectation=True) for x in d], color='black', linestyle='--')
+        ax.set_xlabel("Months Unemployed")
+        ax.set_ylabel("Reservation / Previous Wage")
+        ax.set_title("Reservation Wage by Unemployment Duration", fontweight='bold')
+        plt.tight_layout()
+        add_shared_legend(fig, {SCENARIO_LABELS[n]: SCENARIO_COLORS[n] for n in have}, ncol=2,
+                          extra_handles=[Line2D([0], [0], color='black', linestyle='--', label='DWS Schedule')])
+        save_plot_standard(fig, _out(FIG_DIR, "reservation_wage_by_duration.png"), aspect_ratio=ROW_HEIGHT / TEXTWIDTH)
+        pd.concat(rows_b7).to_csv(_out(OUT_DIR, "reservation_wage_by_duration.csv"), index=False)
+    _try("B7 Reservation wage by duration", _b7)
+
+    # B8 job-finding rate of the unemployed over time: UE hires in month t / unemployed at the end of month t-1
+    # (all unemployed, entrants included, as in the CPS flow rate 'ue' = UE flows / unemployed), mean across runs
+    # with 95% CI, 3-month centred moving average for model and CPS alike
+    def _b8():
+        jfr = {}
+        for n in names:
+            runs = []
+            for g in results[n]['grouped']:
+                g = g[['DATE', 'Time Step', 'UE_Transitions', 'Unemployment']].copy()
+                g['JFR'] = g['UE_Transitions'] / g['Unemployment'].shift(1)
+                runs.append(g[['DATE', 'Time Step', 'JFR']])
+            jfr[n] = aggregate_runs(runs)
+        cps = rates[['DATE', 'ue']].rename(columns={'ue': 'JFR'}).sort_values('DATE')
+        fig, ax = plt.subplots(figsize=(TEXTWIDTH, ROW_HEIGHT))
+        sm = lambda s: s.rolling(3, center=True, min_periods=1).mean()
+        rows_b8 = []
+        for n in names:
+            a = jfr[n]
+            ax.plot(a['DATE'], sm(a['JFR']), color=SCENARIO_COLORS[n], linewidth=1.1)
+            ax.fill_between(a['DATE'], sm(a['JFR_ci_lower']), sm(a['JFR_ci_upper']),
+                            color=SCENARIO_COLORS[n], alpha=0.15, linewidth=0)
+            m = a[['DATE', 'JFR']].merge(cps, on='DATE', suffixes=('', '_cps'))
+            for win, mm in [('in_sample', m[m['DATE'] <= CALIB_END]), ('all', m)]:
+                rows_b8.append({'scenario': n, 'window': win, 'mean_model': mm['JFR'].mean(),
+                                'mean_cps': mm['JFR_cps'].mean(),
+                                'rmse': np.sqrt(np.nanmean((mm['JFR'] - mm['JFR_cps']) ** 2))})
+        ax.plot(cps['DATE'], sm(cps['JFR']), color='black', linewidth=1.2, linestyle='--')
+        shade_out_of_sample(ax, CALIB_V_LINE[1])
+        ax.set_ylabel("UE Hires / Unemployed")
+        ax.set_title("Monthly Job-Finding Rate of the Unemployed", fontweight='bold')
+        plt.tight_layout()
+        add_shared_legend(fig, {SCENARIO_LABELS[n]: SCENARIO_COLORS[n] for n in names}, ncol=2,
+                          extra_handles=[Line2D([0], [0], color='black', linestyle='--', label='CPS (Observed)')])
+        save_plot_standard(fig, _out(FIG_DIR, "job_finding_rate_over_time.png"), aspect_ratio=ROW_HEIGHT / TEXTWIDTH)
+        pd.DataFrame(rows_b8).to_csv(_out(OUT_DIR, "job_finding_rate_over_time.csv"), index=False)
+    _try("B8 Job-finding rate over time", _b8)
+
+    # B9 job-finding hazard and survival by unemployment duration, by business-cycle phase, against the CPS
+    # survival curves. Model hazard at duration d = (unemployed at duration d at the end of month t that are no
+    # longer unemployed at d+1 at the end of t+1) / (unemployed at d at the end of t), pooled over the phase's
+    # months; survival = cumulative product of (1 - hazard). Exits include the few retirements of the unemployed.
+    # CPS hazard = 1 - S(m)/S(m-1), S(0) = 1.
+    def _b9():
+        phases = {'Pre-GFC (2001-2007)': (25, 108), 'GFC recession (2008-09)': (109, 132),
+                  'Post-GFC (2010-2019)': (133, 244)}
+        max_d, max_h = 24, 12
+        emp = pd.read_csv(os.path.join(PROJECT_ROOT, 'data/survival_curves_by_phase_economy_wide.csv'))
+        fig, axes = plt.subplots(2, 3, figsize=(TEXTWIDTH, ROW_HEIGHT * 2), sharey='row', sharex='row')
+        rows_b9 = []
+        for n in names:
+            st = results[n]['ue_stock']
+            S = st.groupby(['sim_id', 'Time Step', 'UEDuration']).size()
+            nxt = S.copy()
+            nxt.index = pd.MultiIndex.from_arrays([nxt.index.get_level_values(0),
+                                                   nxt.index.get_level_values(1) - 1,
+                                                   nxt.index.get_level_values(2) - 1])
+            df = pd.DataFrame({'S': S, 'S_next': nxt.reindex(S.index).fillna(0)}).reset_index()
+            df = df[(df['UEDuration'] >= 1) & (df['UEDuration'] <= max_d)]
+            df['exit'] = df['S'] - df['S_next']
+            for j, (ph, (t0, t1)) in enumerate(phases.items()):
+                sub = df[(df['Time Step'] >= t0) & (df['Time Step'] <= t1)]
+                agg = sub.groupby(['sim_id', 'UEDuration'])[['exit', 'S']].sum()
+                h = (agg['exit'] / agg['S']).unstack('sim_id').reindex(range(1, max_d + 1))
+                surv = (1 - h).cumprod()
+                for k, (ax, mat, dmax) in enumerate([(axes[0, j], h, max_h), (axes[1, j], surv, max_d)]):
+                    mat = mat.loc[:dmax]
+                    mean = mat.mean(axis=1)
+                    half = 1.96 * mat.std(axis=1) / np.sqrt(mat.shape[1]) if mat.shape[1] > 1 else 0 * mean
+                    ax.plot(mean.index, mean.values, color=SCENARIO_COLORS[n], linewidth=1.1)
+                    ax.fill_between(mean.index, mean - half, mean + half, color=SCENARIO_COLORS[n],
+                                    alpha=0.15, linewidth=0)
+                    rows_b9.append(pd.DataFrame({'scenario': n, 'phase': ph,
+                                                 'measure': ['hazard', 'survival'][k], 'months': mean.index,
+                                                 'mean': mean.values, 'ci_half_width': np.asarray(half)}))
+        for j, ph in enumerate(phases):
+            e = emp[emp['PHASE'].str.replace('–', '-') == ph].sort_values('months')
+            e = e[e['months'] <= max_d]
+            s_prev = np.concatenate([[1.0], e['survival'].values[:-1]])
+            e_h = 1 - e['survival'].values / s_prev
+            mh = e['months'] <= max_h
+            axes[0, j].plot(e['months'][mh], e_h[mh], color='black', linewidth=1.2, linestyle='--')
+            axes[1, j].plot(e['months'], e['survival'], color='black', linewidth=1.2, linestyle='--')
+            rows_b9.append(pd.DataFrame({'scenario': 'CPS', 'phase': ph, 'measure': 'hazard',
+                                         'months': e['months'], 'mean': e_h, 'ci_half_width': np.nan}))
+            rows_b9.append(pd.DataFrame({'scenario': 'CPS', 'phase': ph, 'measure': 'survival',
+                                         'months': e['months'], 'mean': e['survival'], 'ci_half_width': np.nan}))
+            axes[0, j].set_title(ph, fontweight='bold', fontsize=9)
+            axes[1, j].set_xlabel("Months Unemployed")
+        axes[0, 0].set_ylabel("Job-Finding Hazard")
+        axes[1, 0].set_ylabel("Share Still Unemployed")
+        plt.tight_layout()
+        add_shared_legend(fig, {SCENARIO_LABELS[n]: SCENARIO_COLORS[n] for n in names}, ncol=2,
+                          extra_handles=[Line2D([0], [0], color='black', linestyle='--', label='CPS (Observed)')])
+        save_plot_standard(fig, _out(FIG_DIR, "job_finding_by_duration.png"), aspect_ratio=ROW_HEIGHT * 2 / TEXTWIDTH)
+        pd.concat(rows_b9).to_csv(_out(OUT_DIR, "job_finding_by_duration.csv"), index=False)
+        # Hazard only (top row of the figure above), one panel per phase
+        hz = pd.concat(rows_b9)
+        hz = hz[(hz['measure'] == 'hazard') & (hz['months'] <= max_h)]
+        fig, axes = plt.subplots(1, 3, figsize=(TEXTWIDTH, ROW_HEIGHT * 1.2), sharey=True)
+        for j, ph in enumerate(phases):
+            ax = axes[j]
+            for n in names:
+                d = hz[(hz['scenario'] == n) & (hz['phase'] == ph)]
+                ax.plot(d['months'], d['mean'], color=SCENARIO_COLORS[n], linewidth=1.1)
+                ax.fill_between(d['months'], d['mean'] - d['ci_half_width'], d['mean'] + d['ci_half_width'],
+                                color=SCENARIO_COLORS[n], alpha=0.15, linewidth=0)
+            d = hz[(hz['scenario'] == 'CPS') & (hz['phase'] == ph)]
+            ax.plot(d['months'], d['mean'], color='black', linewidth=1.2, linestyle='--')
+            ax.set_title(ph, fontweight='bold', fontsize=9)
+            ax.set_xlabel("Months Unemployed")
+        axes[0].set_ylabel("Job-Finding Hazard")
+        plt.tight_layout()
+        add_shared_legend(fig, {SCENARIO_LABELS[n]: SCENARIO_COLORS[n] for n in names}, ncol=2,
+                          extra_handles=[Line2D([0], [0], color='black', linestyle='--', label='CPS (Observed)')])
+        save_plot_standard(fig, _out(FIG_DIR, "job_finding_hazard_by_duration.png"),
+                           aspect_ratio=ROW_HEIGHT * 1.2 / TEXTWIDTH)
+
+        # Pooled over 2001-2019 (all three phases): model = exits / stock summed over every month; CPS = the phase
+        # curves pooled the same way, each phase weighted by its months x survivors at d-1 (steady inflow within a
+        # phase), i.e. h(d) = sum_p m_p (S_p(d-1) - S_p(d)) / sum_p m_p S_p(d-1)
+        t_lo, t_hi = min(v[0] for v in phases.values()), max(v[1] for v in phases.values())
+        fig, ax = plt.subplots(figsize=(TEXTWIDTH * 0.75, ROW_HEIGHT * 1.3))
+        rows_pool = []
+        for n in names:
+            st = results[n]['ue_stock']
+            S = st.groupby(['sim_id', 'Time Step', 'UEDuration']).size()
+            nxt = S.copy()
+            nxt.index = pd.MultiIndex.from_arrays([nxt.index.get_level_values(0),
+                                                   nxt.index.get_level_values(1) - 1,
+                                                   nxt.index.get_level_values(2) - 1])
+            df = pd.DataFrame({'S': S, 'S_next': nxt.reindex(S.index).fillna(0)}).reset_index()
+            df = df[(df['UEDuration'] >= 1) & (df['UEDuration'] <= max_d)
+                    & (df['Time Step'] >= t_lo) & (df['Time Step'] <= t_hi)]
+            df['exit'] = df['S'] - df['S_next']
+            agg = df.groupby(['sim_id', 'UEDuration'])[['exit', 'S']].sum()
+            h = (agg['exit'] / agg['S']).unstack('sim_id').reindex(range(1, max_d + 1))
+            mean = h.mean(axis=1)
+            half = 1.96 * h.std(axis=1) / np.sqrt(h.shape[1]) if h.shape[1] > 1 else 0 * mean
+            ax.plot(mean.index, mean.values, color=SCENARIO_COLORS[n], linewidth=1.1)
+            ax.fill_between(mean.index, mean - half, mean + half, color=SCENARIO_COLORS[n], alpha=0.15, linewidth=0)
+            rows_pool.append(pd.DataFrame({'scenario': n, 'months': mean.index, 'mean': mean.values,
+                                           'ci_half_width': np.asarray(half)}))
+        num, den = np.zeros(max_d), np.zeros(max_d)
+        for ph, (t0, t1) in phases.items():
+            e = emp[emp['PHASE'].str.replace('–', '-') == ph].sort_values('months')
+            sv = e.set_index('months')['survival'].reindex(range(1, max_d + 1)).to_numpy()
+            s_prev = np.concatenate([[1.0], sv[:-1]])
+            m_p = t1 - t0 + 1
+            num += m_p * (s_prev - sv)
+            den += m_p * s_prev
+        cps_h = num / den
+        ax.plot(range(1, max_d + 1), cps_h, color='black', linewidth=1.2, linestyle='--')
+        rows_pool.append(pd.DataFrame({'scenario': 'CPS', 'months': range(1, max_d + 1), 'mean': cps_h,
+                                       'ci_half_width': np.nan}))
+        ax.set_xlabel("Months Unemployed")
+        ax.set_ylabel("Job-Finding Hazard")
+        ax.set_title("Job-Finding Hazard by Duration, 2001-2019", fontweight='bold', fontsize=9)
+        plt.tight_layout()
+        add_shared_legend(fig, {SCENARIO_LABELS[n]: SCENARIO_COLORS[n] for n in names}, ncol=2,
+                          extra_handles=[Line2D([0], [0], color='black', linestyle='--', label='CPS (Observed, Phases Pooled)')])
+        save_plot_standard(fig, _out(FIG_DIR, "job_finding_hazard_pooled.png"),
+                           aspect_ratio=ROW_HEIGHT * 1.3 / (TEXTWIDTH * 0.75))
+        pd.concat(rows_pool).to_csv(_out(OUT_DIR, "job_finding_hazard_pooled.csv"), index=False)
+    _try("B9 Job-finding by duration", _b9)
+
 
 # ── Main loop ─────────────────────────────────────────────────────────────────
 results = {}
 SCENARIOS_RESOLVED = {}
 for name, overrides in SCENARIOS.items():
-    if (_only and name not in _only) or (not _only and name in PLANNER_SCENARIOS):
+    if (_only and name not in _only) or (not _only and name in OPT_IN_SCENARIOS):
         continue
     overrides = deepcopy(overrides)
     prm = overrides.get('opt_search_params', {})
+    if name in _ov.VARIANTS and prm.get('kappa') is None:
+        print(f"Skipping '{name}': no data-month kappa yet (run opt_search_kappa_data.py)")
+        continue
     if prm.get('kappa') == 'level_match':
-        if 'empirical' not in results:
+        emp_res = results.get('empirical')
+        if emp_res is None and CACHE_TAG:
+            # tagged run: take the target from the untagged empirical cache (same settings) instead of rerunning it
+            _p = _cache_path('empirical', SCENARIOS['empirical']).replace(f"_{CACHE_TAG}.pkl", ".pkl")
+            if os.path.exists(_p):
+                with open(_p, 'rb') as f:
+                    emp_res = pickle.load(f)
+        if emp_res is None:
             print(f"Skipping '{name}': level matching needs the empirical scenario first")
             continue
         try:
-            target, p_typ = _empirical_targets(results['empirical'])
+            target, p_typ = _empirical_targets(emp_res)
             lm_json = _out(RUN_DIR, f"level_match_{name}.json")
             if os.path.exists(lm_json) and not FORCE_RERUN:
                 with open(lm_json) as f:
                     prm['kappa'] = json.load(f)['kappa']
                 print(f"  using cached level-matched kappa for '{name}': {prm['kappa']}")
             else:
-                kappa0 = level_match_kappa(overrides['u_search_rule'], prm, target, p_typ)   # offline guess
+                if prm.get('kappa0') is not None:
+                    kappa0 = prm['kappa0']   # starting point given in the scenario (from diagnostic runs)
+                elif overrides['u_search_rule'] == 'mccall' or prm.get('full_offer_set'):
+                    # no offline guess (the McCall reservation wage needs the running model, and the offline
+                    # searchers use the 30-draw sample): start from the full-information rule's level-matched
+                    # kappa, halved for McCall since surplus over R is smaller
+                    with open(_out(RUN_DIR, "level_match_nb_rational_lm.json")) as f:
+                        kappa0 = json.load(f)['kappa'] / (2 if overrides['u_search_rule'] == 'mccall' else 1)
+                else:
+                    kappa0 = level_match_kappa(overrides['u_search_rule'], prm, target, p_typ)   # offline guess
                 prm['kappa'] = abm_level_match_kappa(name, overrides, kappa0, target)
         except Exception:
             print(f"✗ Level matching for '{name}' failed:\n{traceback.format_exc()}")
