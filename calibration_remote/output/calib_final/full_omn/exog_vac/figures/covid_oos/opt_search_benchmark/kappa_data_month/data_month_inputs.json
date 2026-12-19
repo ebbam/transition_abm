@@ -1,0 +1,33 @@
+{
+ "years": [
+  "2001-01-01",
+  "2019-12-01"
+ ],
+ "E_model": 14493,
+ "U": 922,
+ "V": 469,
+ "u_rate": 0.05982017543859649,
+ "v_rate": 0.03131578947368419,
+ "apps_per_vacancy": 12.48402985074627,
+ "p_pick": 0.08793611409260915,
+ "employed_apps_per_vacancy": 2.163134328358209,
+ "lambda_ue": 0.23478658783602424,
+ "delta_eu": 0.012825523500575883,
+ "r_mccall_cps_ratios_reference": null,
+ "ratio_file": null,
+ "n_ratios": 0,
+ "duration_years": [
+  2004,
+  2019
+ ],
+ "mean_months_unemployed": 7.000076321091876,
+ "mean_distinct_in_30_sample": 17.095333333333333,
+ "mean_reachable_vacancies": 191.06,
+ "share_searchers_no_reachable_vacancy": 0.0,
+ "mccall_R_over_prev_wage_mean": 1.8172346751521509,
+ "mccall_R_over_prev_wage_p10_p90": [
+  0.9207867664675247,
+  2.9124914391029697
+ ],
+ "timestamp": "2026-12-04 20:23:01"
+}

@@ -1,0 +1,5 @@
+model,db,abc_run,final_t,particles,d_u,d_u_sd,gamma_u,gamma_u_sd
+paper,otj_disc_exog_wage_update_True.db,3,14,100,0.013566535828302386,0.00042846661682739847,0.5282270762543533,0.12446236258115308
+mccall30_stock,figures/covid_oos/opt_search_benchmark/recalibration_otj_disc_stock/mccall30_stock.db,1,7,100,0.009481089878508035,0.001572061704638776,0.0735865018624123,0.04200391678294933
+mccall_all_stock,figures/covid_oos/opt_search_benchmark/recalibration_otj_disc_stock/mccall_all_stock.db,1,7,100,0.006705487651832263,0.0017533346799979918,0.05370492842310403,0.03202905647821343
+planner_fwd_stock,figures/covid_oos/opt_search_benchmark/recalibration_otj_disc_stock/planner_fwd_stock.db,1,7,100,0.007147945193378309,0.001734444711442894,0.0810058308742906,0.044850756091432326

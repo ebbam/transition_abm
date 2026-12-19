@@ -1,0 +1,135 @@
+{
+ "mccall_all": {
+  "kappa": 66.33,
+  "cost_unit": "pounds",
+  "mean_apps": 5.248,
+  "apps_by_kappa": {
+   "0.0": 22.199,
+   "0.01": 22.117,
+   "0.1": 21.684,
+   "1": 19.368,
+   "10": 12.238999999999999,
+   "30": 7.904,
+   "100": 4.106,
+   "300": 2.001,
+   "1000": 1.144
+  },
+  "below_r_extras": 0.0,
+  "target": 5.25,
+  "rule": "mccall",
+  "params": {
+   "p_bar": 0.2,
+   "use_res_wage": true,
+   "mccall_b": 0.0,
+   "mccall_beta": 0.996,
+   "rank_weight": "raw",
+   "mccall_r_source": "offer_dist",
+   "mccall_window": 3,
+   "mccall_m": 5.0,
+   "mccall_soft": false,
+   "cost_unit": "pounds",
+   "full_offer_set": true
+  },
+  "timestamp": "2026-12-05 22:47:10"
+ },
+ "mccall30_stock": {
+  "kappa": 1.0,
+  "cost_unit": "pounds",
+  "mean_apps": 3.189,
+  "apps_by_kappa": {
+   "0.0": 3.2933333333333334,
+   "0.01": 3.292,
+   "0.1": 3.2816666666666667,
+   "1": 3.189,
+   "10": 2.6563333333333334,
+   "30": 2.1756666666666664,
+   "100": 1.5873333333333333,
+   "300": 1.2413333333333334,
+   "1000": 1.0486666666666666
+  },
+  "below_r_extras": 0.0,
+  "target": 5.25,
+  "rule": "mccall",
+  "params": {
+   "p_bar": 0.2,
+   "use_res_wage": true,
+   "mccall_b": 0.0,
+   "mccall_beta": 0.996,
+   "rank_weight": "raw",
+   "mccall_r_source": "offer_dist",
+   "mccall_window": 3,
+   "mccall_m": 5.0,
+   "mccall_soft": false,
+   "cost_unit": "pounds",
+   "full_offer_set": false,
+   "mccall_offer_src": "stock"
+  },
+  "timestamp": "2026-12-05 22:47:10"
+ },
+ "mccall_all_stock": {
+  "kappa": 67.48,
+  "cost_unit": "pounds",
+  "mean_apps": 5.2589999999999995,
+  "apps_by_kappa": {
+   "0.0": 22.969,
+   "0.01": 22.845,
+   "0.1": 22.365,
+   "1": 20.0,
+   "10": 12.478,
+   "30": 8.1,
+   "100": 4.152,
+   "300": 1.964,
+   "1000": 1.1119999999999999
+  },
+  "below_r_extras": 0.0,
+  "target": 5.25,
+  "rule": "mccall",
+  "params": {
+   "p_bar": 0.2,
+   "use_res_wage": true,
+   "mccall_b": 0.0,
+   "mccall_beta": 0.996,
+   "rank_weight": "raw",
+   "mccall_r_source": "offer_dist",
+   "mccall_window": 3,
+   "mccall_m": 5.0,
+   "mccall_soft": false,
+   "cost_unit": "pounds",
+   "full_offer_set": true,
+   "mccall_offer_src": "stock"
+  },
+  "timestamp": "2026-12-05 22:47:10"
+ },
+ "planner_fwd_stock": {
+  "kappa": 1.0,
+  "cost_unit": "pounds",
+  "mean_apps": 3.3026030368763557,
+  "apps_by_kappa": {
+   "0.0": 4.513738250180767,
+   "0.01": 4.441431670281996,
+   "0.1": 4.165582067968185,
+   "1": 3.3026030368763557,
+   "10": 2.223065798987708,
+   "30": 1.68293564714389,
+   "100": 1.262111352133044,
+   "300": 1.079175704989154,
+   "1000": 1.0115690527838033
+  },
+  "below_r_extras": 0.0,
+  "target": 5.25,
+  "rule": "planner_fwd",
+  "params": {
+   "rank_weight": "raw",
+   "mccall_b": 0.0,
+   "mccall_beta": 0.996,
+   "mccall_r_source": "offer_dist",
+   "cost_unit": "pounds",
+   "mccall_window": 3,
+   "mccall_m": 5.0,
+   "planner_fwd_sweeps": 3,
+   "planner_below_prob": 0.0,
+   "mccall_offer_src": "stock"
+  },
+  "timestamp": "2026-12-05 22:47:10"
+ }
+}

@@ -546,3 +546,28 @@ calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/exposu
 calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/exposure_entry_policy/eloundou_v2_shock_scenarios/run_log_green_redraw.txt
 calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/exposure_entry_policy/eloundou_v2_shock_scenarios/run_log_5panel_pooled.txt
 calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/exposure_entry_policy/eloundou_v2_shock_scenarios/run_log_split_entrants.txt
+
+# Superseded optimizing-search benchmark outputs (kept locally, not tracked; 2026-12-19)
+# Nov 2026 design (planner_match/surplus, mccall_lm, fixed/rational beliefs), dropped after the 2026-12-04 supervisor meeting
+/calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/opt_search_benchmark/overnight_N10/ws_part*/
+/calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/opt_search_benchmark/overnight_N10/combined/
+/calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/opt_search_benchmark/overnight_N10/combined_core4/
+/calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/opt_search_benchmark/overnight_N10/planner/
+/calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/opt_search_benchmark/overnight_N10/ladder*/
+/calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/opt_search_benchmark/overnight_N10/diagnostics_1110/
+/calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/opt_search_benchmark/overnight_N10/logs_1109/
+/calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/opt_search_benchmark/overnight_N1/planner/
+# Late-Nov runs of dropped rules and the Nov 25 McCall recalibration
+/calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/opt_search_benchmark/overnight_N5_otj_disc/*/
+# Subsets, tests, duplicates and pre-recalibration comparisons
+/calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/opt_search_benchmark/overnight_N25_otj_disc/variants_stock/
+/calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/opt_search_benchmark/overnight_N10_otj_disc/stock_test/
+/calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/opt_search_benchmark/policy_scenarios_stock/
+/calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/opt_search_benchmark/policy_scenarios_stock_smoke/
+/calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/opt_search_benchmark/main_text_with_mccall/
+/calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/opt_search_benchmark/main_text_with_mccall_otj_disc/
+# Lognormal-offer variants (Dec 4-5), superseded by the stock version; kept locally
+/calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/opt_search_benchmark/overnight_N10_otj_disc/variants_2026_12/
+/calibration_remote/output/overleaf_staging
+/paper_edits/scenario_modeling_2026-11-19
+/paper_edits
