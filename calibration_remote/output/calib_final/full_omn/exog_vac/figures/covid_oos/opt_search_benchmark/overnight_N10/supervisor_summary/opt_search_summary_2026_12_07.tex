@@ -1,0 +1,523 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=1.6cm]{geometry}
+\usepackage[table]{xcolor}
+\usepackage{booktabs,tabularx,amsmath,amssymb,enumitem,graphicx,float}
+\usepackage[T1]{fontenc}
+\usepackage[hidelinks]{hyperref}
+\setlist{itemsep=2pt,topsep=3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcommand{\conclusion}[1]{\par\smallskip\noindent\fbox{\parbox{\dimexpr\textwidth-2\fboxsep-2\fboxrule}{\textbf{#1}}}\par\smallskip}
+\newcommand{\fig}[3]{\begin{figure}[H]\centering\includegraphics[width=#1\textwidth]{#2}\caption{#3}\end{figure}}
+\newcommand{\BENCH}{../../overnight_N25_otj_disc/variants_stock_all/figures}
+\newcommand{\POL}{../../policy_scenarios_stock_all}
+
+\title{\vspace{-1.9cm}\large\textbf{Optimizing-Search Benchmark: Summary}}
+\author{\small Ebba Mark}
+\date{\small 7 December 2026 \quad (work in progress)}
+
+\begin{document}
+\maketitle
+\vspace{-1.1cm}
+
+\section*{Summary}
+\textbf{What is compared.} The paper model and five alternative search rules for the unemployed, all on the paper's
+model (same network, vacancies, on-the-job search and random hiring); only how the unemployed search changes:
+\begin{itemize}[leftmargin=*]
+  \item \textbf{``Behavioural'':} the paper model (applications from the CPS schedule, reservation wage from the DWS
+  schedule), and its optimizing underpinning, \emph{sticky} and \emph{Bayesian} beliefs (workers choose how many
+  applications to send, with beliefs that erode with failure). These keep the paper's separation parameters.
+  \item \textbf{Rational:} \emph{McCall} with a 30-vacancy sample or with every reachable vacancy, and a
+  \emph{forward-looking planner} that directs all unemployed workers' applications with the same values as McCall.
+  Their separation parameters ($d_u$, $\gamma_u$) are re-estimated by ABC to match unemployment.
+\end{itemize}
+
+\textbf{Main results}
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Rational workers are picky, so the calibration cuts their separations.} In the calibrated runs their reservation
+  wages are 36--47\% above the previous wage (DWS: about 1.0). At the paper's parameters unemployment is 9--12\%; matching the
+  data needs $d_u$ 0.007--0.009 (paper 0.014) and $\gamma_u$ 0.05--0.08 (paper 0.53). Their layoffs then match the
+  data's average level but hardly move over the cycle (\S\ref{sec:sep}, \S\ref{sec:flows}).
+  \item \textbf{The ``behavioural'' optimizing rules reproduce the paper model, as intended}, on fit, worker flows and
+  both policy exercises. The comparison that matters is ``behavioural'' against rational.
+  \item \textbf{It is hard to pick a winner so far.} The ``behavioural'' models fit the unemployment rate best and their
+  layoffs move with the cycle as in the data, but their flows are too high on average. The rational models match the
+  average flows and the volatility of job-finding, but miss the path of unemployment (COVID, post-2016)
+  (\S\ref{sec:fit}, \S\ref{sec:flows}).
+  \item \textbf{No model matches job-finding at all unemployment durations.} The ``behavioural'' models fit long spells
+  (10--18 months), the rational models short ones (2--8 months) (\S\ref{sec:duration}).
+  \item \textbf{Applications are limited by the vacancies workers see more than by cost or preferences.} With a
+  30-vacancy sample, many seekers find few or no vacancies worth applying to: in the ``behavioural'' models the share with
+  none rises from 8\% at 1 month to about 40\% at 12 months and 60--68\% at two years, so applications fall far
+  below the CPS schedule; McCall-30 sends only 3.3 even when applications are free. Only when workers see every
+  reachable vacancy (McCall-all) does the cost bind (\S\ref{sec:duration}, Appendix~\ref{app:kappa}).
+  \item \textbf{Information matters less than the decision rule.} McCall with a 30-vacancy sample and with every
+  vacancy fit unemployment equally well and give similar policy results; the gap to the ``behavioural'' models is much
+  larger (\S\ref{sec:info}).
+  \item \textbf{The LTU policy result holds in every model}: the LTU rate falls by 3.7--5.1 pp, least in the paper
+  model (\S\ref{sec:ltu}).
+  \item \textbf{The AI-exposure results cannot be compared across the two groups.} Entry-level unemployment rises
+  2.6--2.9 pp in the ``behavioural'' models but only 0.4--0.55 pp in the rational ones, mostly because the rational
+  models' calibrated $\gamma_u$, which scales layoffs when demand falls, is near zero (point 1), not because of how
+  workers search. A fair comparison needs a common $\gamma_u$, or a calibration that also targets worker flows
+  (\S\ref{sec:ai}).
+\end{enumerate}
+
+\textbf{Caveats.} Local calibrations (8 ABC generations, still improving); the rational models send fewer applications
+than the data even when applications are free (2.2--2.9 against 5.25); only the application cost is fitted, so their
+average reservation wage is not matched to the DWS (that would need a negative value of unemployment, \S\ref{sec:caveats}); sticky and Bayesian set the application cost
+differently and have 5 benchmark runs (25 for the others).
+
+\newpage
+{\small\setcounter{tocdepth}{2}\tableofcontents}
+
+\section{Models and calibration}\label{sec:models}
+Each model changes one thing relative to the one before it:
+
+\smallskip
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}p{3.1cm}LLp{2.7cm}@{}}
+\toprule
+Model & What changes & Question it answers & Separation parameters \\
+\midrule
+CPS schedule (paper) & -- & -- & paper's calibration \\
+Sticky / Bayesian beliefs & Workers choose how many applications, with beliefs that erode with failure & Can the
+paper's search behaviour be derived from optimizing with discouraged beliefs? & paper's values \\
+McCall, 30 vacancies & Rational reservation wage and beliefs, no duration dependence (same 30-vacancy sample) & Does a
+fully rational searcher do as well? & own ABC \\
+McCall, all vacancies & Sees every reachable vacancy instead of a 30-vacancy sample & Does limited information
+matter? & own ABC \\
+Forward-looking planner & Applications chosen centrally for all unemployed, same values as McCall & Does
+uncoordinated search matter? & own ABC \\
+\bottomrule
+\end{tabularx}
+\normalsize
+
+\smallskip
+\textbf{Common to all:} random hiring (each vacancy picks one applicant), a 10\% chance that an application goes to a
+random vacancy, and the paper's on-the-job search (7\% of the employed search each month, applying only to jobs paying
+about $1.05\times$ their wage). McCall and the planner are described in Sections~\ref{app:models} and~\ref{app:planner}.
+
+\textbf{Key terms}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Paper model:} the main paper's ABM in its ``Behav.\ w.o.\ Cyclical OTJ w.\ Reservation Wages'' version (reservation
+  wages, a fixed 7\% on-the-job search share), with its calibrated parameters. It is the comparison for every other
+  model, and the base they are all built on: only how the unemployed search changes.
+  \item \textbf{CPS / DWS schedules:} applications per month (5.25 on average) and the average accepted wage relative
+  to the previous wage, by unemployment duration, as in the paper. These are the data basis for our decision rules
+  in the main paper's ABM.
+  \item \textbf{Application cost $\kappa$:} the cost of one application; it sets how many applications optimizing
+  workers send. It is fixed before any simulation, on a representative ``data month'' (Appendix~\ref{app:kappa}).
+  \item \textbf{Stock offers:} McCall workers expect offers like the wages of the vacancies currently open. Two earlier
+  versions were dropped: expectations from realised re-employment wages (accepted / previous wage) gave reservation
+  wages of 2--2.5$\times$ the previous wage, because those ratios are very dispersed; expectations from the OEWS
+  lognormal distributions new vacancies are drawn from overstated the offers workers actually see, since the
+  high-paying vacancies fill fast and the open stock is cheaper (Section~\ref{sec:caveats}).
+  \item \textbf{Runs:} benchmark 25 runs per model (sticky, Bayesian: 5); policy exercises 10 per arm. Bands and
+  $\pm$ values are 95\% confidence intervals across runs.
+\end{itemize}
+
+\subsection{Paper model, sticky and Bayesian beliefs}\label{app:behav}
+All three sample 30 vacancies a month from the occupations reachable on the network, use the DWS reservation wage
+(previous wage $\times$ the DWS schedule), and also apply to each sampled vacancy below it with probability 0.15.
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Paper model} (``Behav.\ w.o.\ Cyclical OTJ w.\ Reservation Wages'' in the main paper text): sends
+  the number of applications drawn from the CPS schedule, best vacancies first.
+  \item \textbf{Sticky beliefs} (the ``Appendix Agent''): chooses how many to send, while the expected gain exceeds the cost; the believed
+  chance of success falls by a shrinking amount each month unemployed.
+  \item \textbf{Bayesian beliefs:} as sticky, but beliefs are updated as if each month unemployed were one failed
+  application round.
+\end{itemize}
+
+\subsection{McCall (30 vacancies and all vacancies)}\label{app:models}
+\begin{footnotesize}
+\begin{verbatim}
+each month, for every occupation of origin o (the occupation the unemployed worker left):
+  lam_o  = job-finding rate out of unemployment of workers from o, last 3 months pooled,
+           shrunk towards the economy-wide rate with 5 pseudo-observations
+  delta  = economy-wide layoff rate into unemployment, last 3 months
+  F_o    = wages of the vacancies currently open in every occupation d reachable from o,
+           each weighted by network weight(o,d)
+  R_o    solves  R = k_o * E_F[max(w - R, 0)],  k_o = 0.996 lam_o / (1 - 0.996 (1 - delta)),  b = 0
+for every unemployed worker i from o:
+  candidates = 30-draw sample (McCall-30) or every reachable vacancy (McCall-all), with wage >= R_o
+  gain_v     = (wage_v - R_o) x network weight(o, occupation of v), weights scaled so o's largest is 1
+  p_v        = last month's average of 1/(number of applicants) over open vacancies in v's occupation
+  apply down the list ranked by p_v x gain_v while P(earlier ones failed) x p_v x gain_v >= kappa ($)
+  (at most 30, at least 1)
+\end{verbatim}
+\end{footnotesize}
+$R_o$ is in dollars and the same for every worker leaving occupation $o$: a worker's own previous wage plays no part in
+it or in which applications they send (in McCall the reservation wage depends on unemployment income $b$, here 0, the
+expected offers, the job-finding and separation rates and the discount factor). The previous \emph{occupation} matters:
+it sets the reachable vacancies, their network weights and $\lambda_o$. Since gains are in dollars, the cost $\kappa$ is
+in dollars. Taking a job is worth $(w - R_o)/(1-\beta(1-\delta))$, the standard McCall valuation (infinite horizon,
+monthly discount factor $\beta = 0.996$, constant chance $\delta$ that the job ends); age and retirement do not enter. We might wish to allow age to factor in here, since the model has that ability?
+
+\subsection{Forward-looking limited planner}\label{app:planner}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Who it plans for:} the unemployed only. It chooses where and how many applications each unemployed
+  worker sends; the employed search as in the paper model and are taken as given, and hiring stays random.
+  \item \textbf{Values:} the gain in lifetime earnings from the job compared with continuing to search,
+  $(w_v - R_o)/(1-\beta(1-\delta))$ for worker $i$ from occupation $o$ and vacancy $v$ paying $w_v$, where $R_o$ is
+  the value of continued search expressed as a monthly wage (as in McCall; computed from recent job-finding rates and
+  current vacancy wages, not from the planner's own future assignments). Jobs below $R_o$ lower lifetime earnings and
+  are never chosen. The constant factor is dropped and gains are weighted by network weight:
+  $g_{iv} = (w_v - R_o) \times$ weight.
+  \item \textbf{Chance of the job:} known from the applications it directs, $p_v = 1/(e_v + n_v + 1)$, with $n_v$ its
+  other applicants at $v$ and $e_v$ the employed applicants expected from last month.
+  \item \textbf{Objective:} the sum over the unemployed of $\sum_k s_k p_k g_k - \kappa \times$ (applications), with
+  $s_k$ the chance that a worker's earlier applications failed. Unlike McCall, it counts the crowding cost $L_v$: one more
+  applicant at $v$ lowers every other unemployed applicant's chance of being picked there, and $L_v$ is the expected
+  value they lose as a result (each weighted by how much they need $v$: the chance their earlier applications failed,
+  times what $v$ is worth to them over their later applications). Like McCall, it does not forecast: it values jobs as if the job-finding and separation rates of the last 3
+  months, this month's vacancy wages and last month's competition from the employed will persist (no foresight of
+  demand shifts).
+  \item \textbf{Solution, one worker at a time:} take the unemployed in random order; for each, drop their
+  applications and rebuild them with everyone else's fixed, going down the reachable vacancies ranked by $p_v g_{iv}$
+  and adding one if $s\,p_v g_{iv} - L_v \geq \kappa$ (at most 30, at least 1); repeated three times a month, each time going through all the unemployed in
+  a new random order, so earlier choices can adjust to later ones.
+\end{itemize}
+
+\section{Results}
+
+\subsection{Separation parameters}\label{sec:sep}
+\conclusion{Rational workers are picky, so the calibration must cut their separations sharply.}
+
+\begin{itemize}[leftmargin=*]
+  \item McCall and the planner set reservation wages well above the previous wage, so they find jobs slowly; at the
+  paper's separation parameters unemployment is far too high:
+\end{itemize}
+
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}Lrrrr@{}}
+\toprule
+At the paper's $d_u = 0.0136$, $\gamma_u = 0.53$ & CPS / paper model & McCall, 30 & McCall, all & Planner \\
+\midrule
+Mean unemployment, 2001--2019 (\%) & 6.1 / 5.7 & 9.4 & 11.8 & 11.5 \\
+Reservation wage / previous wage & about 1.0 (DWS) & 1.37 & 1.27 & 1.18 \\
+\bottomrule
+\end{tabularx}
+\normalsize
+
+{\footnotesize Reservation wages here are at the paper's parameters; in the calibrated runs they are higher (36--47\% above the
+previous wage), because with fewer separations jobs last longer and are found faster, both of which raise the
+McCall reservation wage.}
+
+\begin{itemize}[leftmargin=*]
+  \item The calibration matches unemployment by cutting both separation parameters. The posteriors do not overlap the
+  paper model's: $d_u$ 0.007--0.009 against 0.014, and $\gamma_u$ 0.05--0.08 against 0.53, close to the prior's lower
+  bound and weakly identified (posterior sd about half the mean).
+\end{itemize}
+
+\fig{0.85}{../../posteriors_stock/posteriors_d_u_gamma_u.png}{\label{fig:posteriors}ABC posteriors, final generation
+(dotted: posterior means, the values used). Paper model: the paper's calibration (priors $U(0.00001, 0.9)$); its
+values are also used for sticky and Bayesian beliefs. McCall and planner: priors $d_u \sim U(0.001, 0.1)$,
+$\gamma_u \sim U(0.0001, 0.75)$.}
+
+\subsection{Unemployment and long-term unemployment}\label{sec:fit}
+\conclusion{The ``behavioural'' models fit unemployment best; no model holds long-term unemployment up after the GFC.}
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Unemployment:} the ``behavioural'' models are closest (RMSE 0.006--0.007 against 0.009--0.011). The
+  rational models are too high in 2003--07 and after 2016 (about 5.5\% against 3.7\% in 2019), recover too fast after
+  2009, and hardly respond to COVID (peak about 6.5\% against 14.8\% observed and 11\% in the paper model).
+  \item \textbf{So the groups do not match unemployment equally well,} as the planned comparison assumes (each
+  calibrated to unemployment, then compared on durations and flows): the rational models' best fit is clearly worse.
+\end{itemize}
+
+\fig{0.72}{\BENCH/opt_search_benchmark_fit.png}{Unemployment, vacancy rate and applications per unemployed seeker
+(dotted: observed).}
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Long-term unemployment:} every model reaches the post-GFC peak (about 0.45 in 2010) but lets it fall
+  too fast (2015: about 0.31 in the data, 0.18--0.27 in the models). Before 2008 the ``behavioural'' models and McCall-30
+  track the data; McCall-all and the planner are far too high (about 0.37 against 0.23 in 2004), because their
+  job-finding rate is low and flat (\S\ref{sec:duration}). Lowest RMSE: sticky and Bayesian (0.067--0.069; others
+  0.075--0.088). No model reproduces the 2021 rise.
+\end{itemize}
+
+\fig{0.72}{\BENCH/ltuer_line_single_panel.jpg}{Long-term unemployment rate (share of the unemployed) against the CPS
+(dotted); shaded: out of sample.}
+
+\subsection{Worker flows}\label{sec:flows}
+\conclusion{The rational models match the average flows; the ``behavioural'' models match how layoffs move over the cycle.}
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Job-finding:} the rational models are close to the CPS in level and volatility (0.20--0.25 a month
+  against 0.23; volatility 0.8--1.1 times the CPS). The ``behavioural'' models are too high (0.36--0.38), 2.4--2.6 times
+  as volatile, and rise far above the data after 2012.
+\end{itemize}
+
+\fig{0.85}{\BENCH/job_finding_rate_over_time.png}{Monthly job-finding rate of the unemployed against the CPS (dashed);
+shaded: out of sample.}
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Layoffs, level:} the rational models are at the JOLTS level (1.1--1.4\% of employment a month against
+  1.4\%; CPS E$\to$U 1.3\%); the ``behavioural'' models are about 0.5 pp too high.
+  \item \textbf{Layoffs, dynamics:} the ``behavioural'' models' layoffs are as volatile as JOLTS layoffs (0.97--1.09
+  times) and rise almost as much in the GFC (26--30\% above the 2004--07 average, against 35\%). The rational models'
+  are flat: 0.44--0.63 times as volatile, rising 13--17\%. Month-to-month timing is weak in every model.
+  \item \textbf{Why the totals look alike:} the rational models have fewer layoffs but more job-to-job moves, which
+  offset in total separations and hires. All totals sit about 1 pp below JOLTS (a property of the shared model).
+\end{itemize}
+
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}Lrrrrrrr@{}}
+\toprule
+\% of employment per month, 2001--2019 & JOLTS & Paper & Sticky & Bayesian & McCall, 30 & McCall, all & Planner \\
+\midrule
+Layoffs into unemployment & 1.40 & 1.87 & 1.90 & 1.91 & 1.41 & 1.10 & 1.25 \\
+\quad volatility relative to JOLTS & 1 & 0.97 & 1.09 & 1.07 & 0.59 & 0.44 & 0.63 \\
+Job-to-job moves (JOLTS: quits) & 1.89 & 0.56 & 0.55 & 0.56 & 0.92 & 1.20 & 0.94 \\
+Total separations & 3.55 & 2.63 & 2.66 & 2.67 & 2.54 & 2.51 & 2.40 \\
+Total hires & 3.61 & 2.54 & 2.54 & 2.56 & 2.47 & 2.45 & 2.32 \\
+\bottomrule
+\end{tabularx}
+\normalsize
+
+\fig{0.85}{\BENCH/hires_seps_rate_vs_jolts.png}{\label{fig:flows}Worker flows against JOLTS (dashed). Layoffs:
+separations into unemployment (what $d_u$ and $\gamma_u$ govern); job-to-job moves against JOLTS quits, which also
+include quits out of the labour force; separations include retirements.}
+
+\subsection{Unemployment duration}\label{sec:duration}
+\conclusion{No model matches job-finding at all durations: the ``behavioural'' models fit long spells, the rational models
+short ones.}
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Job-finding by duration (top panel):} in the CPS it drops sharply after the first month (0.34 to 0.24),
+  then slowly (0.18 at 6 months, 0.13 at 12, about 0.09 at two years). The ``behavioural'' models start too high
+  (0.41--0.46) and fall too fast, matching the data at 10--18 months. McCall and the planner, with no duration
+  dependence, are almost flat (0.20--0.24 at 1 month, 0.15--0.20 at 12): they match the data at 2--8 months and are too
+  high for long spells.
+  \item \textbf{Share of the unemployed by spell length (bottom panel):} the same split. The rational models match the
+  data up to about 6 months, the ``behavioural'' models for spells of two years or more; all have too few unemployed for
+  6--12 months.
+\end{itemize}
+
+\fig{0.8}{\BENCH/job_finding_by_duration_pooled.png}{Top: monthly job-finding rate by duration, 2001--2019. CPS
+(dashed): respondents linked across consecutive months, the weighted share of the unemployed at each duration who are
+employed the next month (615{,}707 linked observations; overall rate 0.223, against the published 0.234). Bottom: share
+of the unemployed whose spell exceeds $d$ months, 2004--2019, model and CPS measured the same way. The CPS step at 12--13
+months reflects reported durations bunching at 52 weeks.}
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Applications by duration:} on average the rational models send 2.2--2.9 a month against 5.25 in the
+  data. No model follows the CPS schedule beyond the first few months. In the
+  ``behavioural'' models applications fall from about 6 to below 1, because a growing share of seekers find no
+  vacancy at or above their reservation wage in their 30-vacancy sample (8\% at 1 month, about 40\% at 12 months,
+  60--68\% at two years), not because they choose to send fewer; the rational models send 2.5--3 early, falling slowly.
+\end{itemize}
+
+\fig{0.75}{\BENCH/applications_by_duration_vs_cps_apps_only.png}{Applications per unemployed seeker by duration,
+against the CPS schedule (dashed).}
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Re-employment wages by duration} (bins as in the paper's figure): in every model, hires out of
+  unemployment early in a spell earn well above their previous wage (1.16--1.37 times at 0--3 months), against about
+  1.03 in the DWS, which falls to 0.84 at 24--36 months (it stops at 36 months). Sticky and Bayesian beliefs decline
+  most like the DWS and are closest at 6--24 months (0.93--1.04 against 0.92--0.98); at 24--48 months every model is
+  above the DWS (0.96--1.20 against 0.84). The paper model rises to 1.25 at 6--12 months before falling to 0.89 after
+  four years, as in the paper's figure; McCall-all stays at about 1.26 for two years. The DWS covers displaced workers only; the model includes all hires out of
+  unemployment except new entrants' first jobs. Both lines condition on re-employment at each duration, so the slope
+  reflects who is still searching as well as any wage loss; the comparison is between like groups, but it is not a
+  causal effect of duration.
+\end{itemize}
+
+\fig{0.75}{\BENCH/reemployment_wage_by_duration.png}{Accepted wage / previous wage of hires out of unemployment, by
+months unemployed at hire (model: mean across runs, shaded 95\% intervals), against the DWS schedule (dashed: the
+paper's estimate of the average accepted wage relative to the pre-displacement wage, averaged over the months in each
+bin; grey band $\pm 1.96$ standard errors of the estimate). The DWS stops at 36 months, so its 24--48 month point
+uses months 24--36 and there is none for 48+.}
+
+\subsection{Policy: preferential hiring of the long-term unemployed}\label{sec:ltu}
+\conclusion{The policy works similarly in all six models; the paper model shows the smallest effect.}
+
+\begin{itemize}[leftmargin=*]
+  \item Weighting long-term unemployed applicants $\times 2$ (2001--2024, differences averaged over 2001--2019) lowers
+  the LTU rate by 3.7 pp in the paper model and 3.9--5.1 pp in the others, and raises the long-term unemployed's
+  job-finding rate by 32--47\%. The figure below is the paper's figure, redrawn for the six models.
+\end{itemize}
+
+
+\fig{0.8}{\POL/ltu/figures/ltu_policy_by_rule.png}{Change in the unemployment rate and the LTU rate, policy
+minus no policy, by model (mean over 2001--2019, 95\% intervals).}
+
+\fig{0.8}{\POL/ltu/figures/fig_cross_model_combined_jfr_rules.png}{LTU preferential hiring, in the format of the
+paper's figure (fig\_cross\_model\_combined\_jfr; the same code reproduces the published figure exactly from the paper's
+runs). 10 runs per arm here, 25 in the paper.}
+
+\subsection{Policy: AI-exposure demand shock}\label{sec:ai}
+\conclusion{The two groups disagree, but mostly because of $\gamma_u$, not because of how workers search.}
+
+\begin{itemize}[leftmargin=*]
+  \item Target demand in each occupation is cut along an S-curve in proportion to its AI exposure (Eloundou et al.;
+  at most 19\%); each model starts from its own 2024 state and runs 20 years with and without the shock.
+  \item Entry-level unemployment rises by 2.6--2.9 pp in the ``behavioural'' models and 0.4--0.55 pp in the rational
+  ones. The split follows $\gamma_u$, which scales layoffs when demand falls: 0.53 in the ``behavioural'' models,
+  0.05--0.08 in the rational ones.
+\end{itemize}
+
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}Lrrrrrr@{}}
+\toprule
+Entry-level unemployment, shock $-$ no shock (pp) & Paper & Sticky & Bayesian & McCall, 30 & McCall, all & Planner \\
+\midrule
+First 5 years & 1.23 & 1.13 & 1.15 & 0.21 & 0.25 & 0.39 \\
+Last 5 years & $2.92 \pm 0.04$ & $2.65 \pm 0.03$ & $2.60 \pm 0.06$ & $0.41 \pm 0.04$ & $0.47 \pm 0.07$ & $0.55 \pm 0.07$ \\
+\bottomrule
+\end{tabularx}
+\normalsize
+
+\fig{0.8}{\POL/eloundou_v2_shock/figures/entry_uer_delta_by_rule.png}{Entry-level unemployment, shock minus no shock
+(10 warm starts per model).}
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Diagnostic: swapping $\gamma_u$} between the paper model and McCall-30 (each keeps its own $d_u$; 5
+  warm starts). With the low $\gamma_u$ the paper model barely responds either (0.33 pp). With the paper's $\gamma_u$
+  McCall-30 responds much more (1.24 pp), though still 57\% less than the paper model; part of that may be its lower
+  $d_u$, which this test does not separate.
+\end{itemize}
+
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}Lrr@{}}
+\toprule
+Entry-level unemployment, last 5 years (pp) & own $\gamma_u$ & swapped $\gamma_u$ \\
+\midrule
+Paper model ($\gamma_u$ 0.53 $\to$ 0.074) & $2.92 \pm 0.04$ & $0.33 \pm 0.06$ \\
+McCall, 30 ($\gamma_u$ 0.074 $\to$ 0.53) & $0.41 \pm 0.04$ & $1.24 \pm 0.14$ \\
+\bottomrule
+\end{tabularx}
+\normalsize
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{In the paper's figure format:} unemployment in the most exposed occupations and new entrants'
+  earnings losses split the same way (about \$34{,}000 against \$13{,}000--21{,}000 after 14 years, mostly because
+  rational entrants spend less extra time unemployed); the falls in wages are about the same in every model.
+\end{itemize}
+
+\fig{0.8}{\POL/eloundou_v2_shock/figures/fig_exposure_shock_rules_summary_delta_paper.png}{AI-exposure shock in the
+format of the paper's AI-exposure figure (fig\_exposure\_shock\_otj\_disc\_\allowbreak summary\_delta\_paper; the
+same code reproduces the published figure exactly), all six models overlaid; panels A--C show the top-quartile-exposure occupations only.}
+
+\subsection{Information: a 30-vacancy sample against every vacancy}\label{sec:info}
+\conclusion{Seeing every reachable vacancy instead of a 30-vacancy sample matters much less than the decision rule.}
+
+\begin{itemize}[leftmargin=*]
+  \item McCall-30 and McCall-all differ only in what the worker sees, so comparing them isolates the information
+  effect; comparing McCall-30 with the ``behavioural'' models (same 30-vacancy sample) gives the decision-rule effect,
+  though here it is mixed with their different separation parameters.
+  \item With the same rule, the two McCall versions fit unemployment equally well and give similar policy results.
+  Seeing every vacancy lowers the job-finding rate, raises long-term unemployment and lowers the calibrated layoff rate.
+  All differences are small next to the gap between the rational and the ``behavioural'' models.
+\end{itemize}
+
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}Lrrr@{}}
+\toprule
+& McCall, 30 & McCall, all & ``Behavioural'' (paper) \\
+\midrule
+$d_u$ / $\gamma_u$ & 0.0095 / 0.074 & 0.0067 / 0.054 & 0.0136 / 0.53 \\
+Unemployment RMSE & 0.0106 & 0.0105 & 0.0059 \\
+LTU rate RMSE & 0.086 & 0.077 & 0.088 \\
+Job-finding rate (CPS 0.234) & 0.247 & 0.197 & 0.358 \\
+Layoffs into unemployment (\% a month; JOLTS 1.40) & 1.41 & 1.10 & 1.87 \\
+Applications per unemployed worker (CPS 5.25) & 2.93 & 2.46 & 5.27 \\
+Reservation wage / previous wage & 1.47 & 1.43 & about 1.0 \\
+Unemployed for more than 6 months (CPS 0.34) & 0.23 & 0.31 & 0.22 \\
+LTU policy: change in LTU rate (pp) & $-3.87$ & $-4.29$ & $-3.66$ \\
+AI shock: entry-level unemployment, last 5 years (pp) & 0.41 & 0.47 & 2.92 \\
+\bottomrule
+\end{tabularx}
+\normalsize
+
+\section{Decisions and caveats}\label{sec:caveats}
+\textbf{Decisions}
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Where McCall's expected offers come from: three versions tried.}
+  \begin{enumerate}[label=(\alph*), leftmargin=*]
+    \item \emph{Realised re-employment wages} (the proposed ``corrected'' reservation wage): what workers from the
+    same occupation actually earned on re-employment (accepted / previous wage, last 3 months, shrunk towards the
+    economy). Dropped: it gave reservation wages of 2--2.5$\times$ the previous wage, because re-employment wage ratios
+    in the model are very dispersed (0.27--2.8 between the 5th and 95th percentile in the paper model) and a patient
+    rational searcher holds out for the top of that distribution (as in Hornstein, Krusell and Violante 2011).
+    \item \emph{The OEWS lognormal distributions new vacancies are drawn from.} Dropped: this overstates the offers
+    workers actually see, since high-paying vacancies fill fast and the open stock is cheaper.
+    \item \emph{The wages of the vacancies currently open} (``stock''), what workers in the model see; used for all
+    results. Switching from (b) lowered unemployment by 0.6--1.4 pp, so the models were recalibrated; the stock
+    version fits better and gives reservation wages of 1.36--1.47$\times$ the previous wage.
+  \end{enumerate}
+  \item \textbf{Only the application cost is fitted; the value of unemployment is set to $b = 0$, so the average
+  reservation wage is not matched.} The proposed design sets two numbers, $\kappa$ and $b$, to match the average
+  number of applications and the average reservation wage. Here $\kappa$ targets applications (in the data month), but
+  the reservation wage comes out at 1.36--1.47$\times$ the previous wage against about 1.0 in the DWS, and a positive
+  $b$ would only raise it. Matching the DWS would need a \emph{negative} $b$: unemployment worse than earning nothing,
+  e.g.\ a search cost or disutility of unemployment. This is a natural next step: fitting $b$ (allowed to be
+  negative) and $\kappa$ jointly to the two targets, as proposed.
+  \item \textbf{The planner plans for the unemployed only}; the employed search as usual.
+\end{enumerate}
+
+\textbf{Caveats}
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{$\gamma_u$ is low and weakly identified in the rational models}, and drives the AI-exposure result
+  and the weak COVID response. The LTU exercise is less affected: it works through hiring.
+  \item \textbf{The rational models send too few applications}, even when they are free: few acceptable vacancies,
+  not the cost, bind.
+  \item \textbf{Local calibrations}: 100 particles, 8 generations, distance still falling 7--10\% per generation;
+  more generations can be added.
+  \item \textbf{McCall in the model is not the textbook model}: workers do not receive offers; they choose where and
+  how many applications to send and compete for each vacancy, so the job-finding rate reflects their own choices and
+  the competition they face. The reservation wage is computed with this realised job-finding rate in place of
+  McCall's exogenous offer arrival rate, which is an approximation; with endogenous applications, the direction in
+  which a fully consistent reservation wage would differ is not clear. Its valuation is the standard one (infinite
+  horizon, constant separation risk); age is ignored, as in the textbook model.
+  \item \textbf{One economy-wide layoff rate in McCall and the planner}: $\delta$ is the same for every job, but
+  layoff risk differs considerably across destination occupations in the model (10th--90th percentile about
+  0.7--2.5\% a month in the rational models). A destination-specific $\delta_d$ would make jobs in stable occupations
+  more valuable and could change both rankings and $R_o$ (a possible extension; it would need recalibration).
+  \item \textbf{Shared-model limits}: total hires and separations sit below JOLTS in every model.
+\end{enumerate}
+
+\appendix
+\section{\texorpdfstring{How the application cost $\kappa$ is set}{How the application cost kappa is set}}\label{app:kappa}
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{What $\kappa$ does.} An optimizing worker ranks the vacancies they could apply to and goes down the
+  list, applying while the next application's expected gain (chance it gets them hired, given the earlier ones
+  failed, times what the job is worth) is at least $\kappa$. Low $\kappa$: many applications; high $\kappa$: few.
+  \item \textbf{Why outside the simulation.} Fitted inside the ABM, $\kappa$ would trade off against $d_u$ and
+  $\gamma_u$ (more applications, faster job-finding, less unemployment). So it is set once beforehand and then held
+  fixed.
+  \item \textbf{The data month.} One artificial month like an average 2001--2019 month: about 1{,}000 unemployed
+  searchers from the model's starting network (occupation, previous wage, a CPS unemployment duration); vacancies for
+  a 3.13\% vacancy rate at 5.98\% unemployment, with occupations and wages drawn as the model creates them; the chance
+  of being picked implied by 5.25 applications per unemployed worker plus the employed's (about 12.5 per vacancy);
+  for McCall and the planner, $R_o$ from this month's vacancies and the CPS job-finding and separation rates.
+  \item \textbf{Finding $\kappa$.} For a trial $\kappa$, every searcher applies the rule; the average number of
+  applications is compared with the CPS mean of 5.25, and $\kappa$ is raised or lowered until they match. This is a
+  one-month calculation on randomly drawn workers and vacancies: nothing is simulated over time, and each worker's
+  choice follows directly from the stopping rule.
+  \item \textbf{Units.} As the gains: $\kappa \times$ previous wage for sticky and Bayesian (0.044 and 0.038 by this
+  method; they currently use 0.015, set earlier), $\kappa$ dollars for McCall and the planner.
+  \item \textbf{Exception.} McCall-30 and the planner send fewer than 5.25 even when applications are free (table), so
+  no $\kappa$ hits the target and a token \$1 is used.
+\end{enumerate}
+
+\smallskip
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}Lrrrrrrr@{}}
+\toprule
+Applications in the data month at each $\kappa$ (\$) & 0 & 0.1 & 1 & 10 & 100 & 1000 & $\kappa$ used \\
+\midrule
+McCall, 30 vacancies & 3.29 & 3.28 & 3.19 & 2.66 & 1.59 & 1.05 & \$1 \\
+McCall, all vacancies & 23.0 & 22.4 & 20.0 & 12.5 & 4.15 & 1.11 & \$67.48 \\
+Forward-looking planner & 4.51 & 4.17 & 3.30 & 2.22 & 1.26 & 1.01 & \$1 \\
+\bottomrule
+\end{tabularx}
+\normalsize
+
+\smallskip
+McCall-30 sees few acceptable vacancies (a 30-draw sample holds about 17 distinct vacancies, a fifth of them above $R$),
+and the planner holds back because crowding a vacancy costs the other applicants more than it gains.
+
+\end{document}

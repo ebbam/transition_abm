@@ -1,0 +1,14 @@
+\contentsline {section}{\numberline {1}Models and calibration}{2}{section.1}%
+\contentsline {subsection}{\numberline {1.1}Paper model, sticky and Bayesian beliefs}{3}{subsection.1.1}%
+\contentsline {subsection}{\numberline {1.2}McCall (30 vacancies and all vacancies)}{3}{subsection.1.2}%
+\contentsline {subsection}{\numberline {1.3}Forward-looking limited planner}{3}{subsection.1.3}%
+\contentsline {section}{\numberline {2}Results}{4}{section.2}%
+\contentsline {subsection}{\numberline {2.1}Separation parameters}{4}{subsection.2.1}%
+\contentsline {subsection}{\numberline {2.2}Unemployment and long-term unemployment}{4}{subsection.2.2}%
+\contentsline {subsection}{\numberline {2.3}Worker flows}{6}{subsection.2.3}%
+\contentsline {subsection}{\numberline {2.4}Unemployment duration}{7}{subsection.2.4}%
+\contentsline {subsection}{\numberline {2.5}Policy: preferential hiring of the long-term unemployed}{9}{subsection.2.5}%
+\contentsline {subsection}{\numberline {2.6}Policy: AI-exposure demand shock}{10}{subsection.2.6}%
+\contentsline {subsection}{\numberline {2.7}Information: a 30-vacancy sample against every vacancy}{12}{subsection.2.7}%
+\contentsline {section}{\numberline {3}Decisions and caveats}{13}{section.3}%
+\contentsline {section}{\numberline {A}How the application cost $\kappa $ is set}{13}{appendix.A}%
