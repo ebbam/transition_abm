@@ -1554,52 +1554,79 @@ EXPOSURE_REST_COLOR = '#888888'   # shock-mode delta figure: "rest" of the occup
 ENTRY_COHORT_COLOR  = '#B15928'   # shock-mode delta figure: all entrants (ColorBrewer Paired brown -- not a model colour)
 
 
-def _shock_exposure_delta_figure(mc):
+def _shock_exposure_delta_figure(mc, paper=False):
     """Shock mode, one model: shock - no_shock for UER, wage ratio and wage level, each split into
     top-quartile-exposure occupations (SUMMARY_POLICY_COLOR, solid) and the rest (grey, dashed),
-    plus the whole entry cohort's cumulative dollar earnings. Four panels in a 2x2 grid."""
+    plus the whole entry cohort's cumulative dollar earnings. Four panels in a 2x2 grid.
+    paper=True: manuscript version, styled like the LTU policy figure (fig_cross_model_combined_jfr,
+    entry_policy_exercise.py Section 5E): normal-weight two-line "Δ ..." titles at the default rc font
+    size, default-size axis labels, dashed zero line, 1.0-width lines with 0.12-alpha bands, bold
+    "Topic: Group" suptitle, no panel letters. Saved with a '_paper' suffix so the default figure is
+    left untouched."""
     fig, axes = plt.subplots(2, 2, figsize=(TEXTWIDTH, ROW_HEIGHT * 2))
     ts_axes, ax_le = list(axes.flat[:3]), axes.flat[3]
     scopes = [(HIGH_EXPOSURE_IDS, '-', SUMMARY_POLICY_COLOR), (LOW_EXPOSURE_IDS, '--', EXPOSURE_REST_COLOR)]
-    ts_panels = [
-        (_uer_ts,                100, "UER (pp)",   "A.  UER"),
-        (_economy_wage_ratio_ts, 1,   "Wage ratio", "B.  Wage ratio"),
-        (_economy_wage_level_ts, 1,   "Wage ($)",   "C.  Wage level"),
-    ]
+    if paper:
+        _title_kw, _label_kw = {'fontweight': 'normal'}, {}
+        _zero_kw = dict(color='black', linewidth=0.8, linestyle='--', alpha=0.6)
+        _lw, _band_alpha = 1.0, 0.12
+        ts_panels = [
+            (_uer_ts,                100, "Δ UER (pp)",   "Δ Unemployment Rate\nby Exposure Group"),
+            (_economy_wage_ratio_ts, 1,   "Δ Wage Ratio", "Δ Wage Ratio\nby Exposure Group"),
+            (_economy_wage_level_ts, 1,   "Δ Wage ($)",   "Δ Wage Level\nby Exposure Group"),
+        ]
+        le_ylab, le_title = "Δ Cumulative Earnings ($)", "Δ Cumulative Earnings\nof New Entrants"
+    else:
+        _title_kw, _label_kw = {'fontsize': 10, 'fontweight': 'bold'}, {'fontsize': 9}
+        _zero_kw = dict(color='black', linewidth=0.8, linestyle=':')
+        _lw, _band_alpha = SUMMARY_LW, 0.15
+        ts_panels = [
+            (_uer_ts,                100, "Δ UER (pp)",   "A.  UER"),
+            (_economy_wage_ratio_ts, 1,   "Δ Wage ratio", "B.  Wage ratio"),
+            (_economy_wage_level_ts, 1,   "Δ Wage ($)",   "C.  Wage level"),
+        ]
+        le_ylab, le_title = "Δ Cumulative earnings ($)", "D.  Cumulative Earnings ($)"
+
+    def _band_styled(ax, x, v, e, color, **kw):
+        ax.plot(x, v, color=color, linewidth=_lw, **kw)
+        ax.fill_between(x, v - 1.96 * e, v + 1.96 * e, alpha=_band_alpha, color=color)
+
     for ax, (ts_fn, scale, ylab, title) in zip(ts_axes, ts_panels):
         for occ_ids, ls, color in scopes:
             ts = _cm_delta_ts(mc, ts_fn, occ_ids=occ_ids)
-            _band(ax, ts['Time Step'] / 12, ts['mean'] * scale, ts['sem'] * scale, color, linestyle=ls)
-        ax.axhline(0, color='black', linewidth=0.8, linestyle=':')
-        ax.set_ylabel(f"Δ {ylab}", fontsize=9)
-        ax.set_xlabel("Years since shock onset", fontsize=9)
-        ax.set_title(title, fontsize=10, fontweight='bold')
+            _band_styled(ax, ts['Time Step'] / 12, ts['mean'] * scale, ts['sem'] * scale, color, linestyle=ls)
+        ax.axhline(0, **_zero_kw)
+        ax.set_ylabel(ylab, **_label_kw)
+        ax.set_xlabel("Years since shock onset", **_label_kw)
+        ax.set_title(title, **_title_kw)
         ax.grid(alpha=0.3)
     # D: the whole entry cohort, not split by exposure -- the only occupation recorded for an
     # entrant is their first job's, which the shock itself shifts (see entry_occ_ids). Dollars
     # only: the entry-occupation-anchored ratio follows the same path here.
     ts = _cm_lifetime_earnings_delta_ts(mc, 'cum_dollars')
     ts = ts[ts['years_since_entry'] >= LE_DISPLAY_MIN_YEAR]   # see Section 13's note on year 0
-    _band(ax_le, ts['years_since_entry'], ts['mean'], ts['sem'], ENTRY_COHORT_COLOR,
-          marker='o', markersize=SUMMARY_MS)
-    ax_le.axhline(0, color='black', linewidth=0.8, linestyle=':')
-    ax_le.set_ylabel("Δ Cumulative earnings ($)", fontsize=9)
-    ax_le.set_xlabel("Years since entry", fontsize=9)
-    ax_le.set_title("D.  Cumulative Earnings ($)", fontsize=10, fontweight='bold')
+    _band_styled(ax_le, ts['years_since_entry'], ts['mean'], ts['sem'], ENTRY_COHORT_COLOR,
+                 marker='o', markersize=SUMMARY_MS)
+    ax_le.axhline(0, **_zero_kw)
+    ax_le.set_ylabel(le_ylab, **_label_kw)
+    ax_le.set_xlabel("Years since entry", **_label_kw)
+    ax_le.set_title(le_title, **_title_kw)
     ax_le.set_xticks(range(LE_DISPLAY_MIN_YEAR, MAX_FOLLOWUP_YEARS + 1, _le_tick_step))
     ax_le.grid(alpha=0.3)
-    fig.suptitle("AI-Exposure Demand Shock: Shock − No Shock", fontweight='bold')
+    fig.suptitle("Labor Demand Shock: LLM-Exposed Occupations" if paper
+                 else "AI-Exposure Demand Shock: Shock − No Shock", fontweight='bold')
     plt.tight_layout()
     add_suptitle_spacing(fig)
+    _scope_note = (lambda s: '') if paper else (lambda s: f' ({s})')
     _handles = [Line2D([0], [0], color=SUMMARY_POLICY_COLOR, linewidth=LW, linestyle='-',
-                       label='Top-quartile exposure (A-C)'),
+                       label=f'Top-quartile exposure{_scope_note("A-C")}'),
                 Line2D([0], [0], color=EXPOSURE_REST_COLOR, linewidth=LW, linestyle='--',
-                       label='Rest of occupations (A-C)'),
+                       label=f'Rest of occupations{_scope_note("A-C")}'),
                 Line2D([0], [0], color=ENTRY_COHORT_COLOR, linewidth=LW, linestyle='-', marker='o',
-                       markersize=SUMMARY_MS, label='All entrants (D)')]
+                       markersize=SUMMARY_MS, label=f'All entrants{_scope_note("D")}')]
     add_shared_legend(fig, {}, extra_handles=_handles, ncol=3)
     # No caption text on the figure itself -- captions live in exposure_shock_writeup.tex.
-    fname = f"fig_exposure_shock_{mc}_summary_delta.png"
+    fname = f"fig_exposure_shock_{mc}_summary_delta{'_paper' if paper else ''}.png"
     save_plot_standard(fig, os.path.join(SOURCE_OUTPUT_PATH, fname), aspect_ratio=(ROW_HEIGHT * 2) / TEXTWIDTH)
     save_plot_standard(fig, os.path.join(SOURCE_OUTPUT_PATH, fname.replace('.png', '.pdf')),
                        aspect_ratio=(ROW_HEIGHT * 2) / TEXTWIDTH)
@@ -1611,6 +1638,8 @@ for _mc in (CM_SPECS if EXERCISE == "shock" else [SUMMARY_MODEL]):
     if _mc in CM_SPECS:
         if EXERCISE == "shock":
             _shock_exposure_delta_figure(_mc)
+            if _mc == SUMMARY_MODEL:   # manuscript figure (Section 7.2): no title, no panel letters
+                _shock_exposure_delta_figure(_mc, paper=True)
             _summary_figure('levels', [_mc])
         else:
             for _version in ('delta', 'levels'):
