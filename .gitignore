@@ -568,3 +568,6 @@ calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/exposu
 /calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/opt_search_benchmark/main_text_with_mccall_otj_disc/
 # Lognormal-offer variants (Dec 4-5), superseded by the stock version; kept locally
 /calibration_remote/output/calib_final/full_omn/exog_vac/figures/covid_oos/opt_search_benchmark/overnight_N10_otj_disc/variants_2026_12/
+/calibration_remote/output/overleaf_staging
+/paper_edits/scenario_modeling_2026-11-19
+/paper_edits
